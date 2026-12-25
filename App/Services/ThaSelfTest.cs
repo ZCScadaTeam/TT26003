@@ -1,5 +1,6 @@
 using System.Text;
 using AppZC.Models.DB;
+using AppZC.UI.Pages;
 using MiniExcelLibs;
 using SqlSugar;
 
@@ -174,12 +175,66 @@ public static class ThaSelfTest
 		Check("产品批次号段定长 = 5 位",
 			segs.Any(x => CodeSegmentModes.Parse(x.Mode) == CodeSegmentModes.Serial && x.Length == 5),
 			string.Join(" / ", segs.Select(x => $"{x.Name}:{x.Length}")));
+		var cavitySeg = segs.FirstOrDefault(ThaCodeAssembly.IsCavitySegment);
+		Check("默认穴号段 = Cavity（PLC 实时提供，不存固定值）",
+			cavitySeg is { Mode: CodeSegmentModes.Cavity, Value: "", Length: 2 },
+			cavitySeg == null ? "未找到穴号段" : $"{cavitySeg.Mode}/{cavitySeg.Value}/{cavitySeg.Length}");
+		Check("PLC 穴号地址 = %MW10800", Tha26003.MwMarkCavity == 10800);
 
-		// 客户邮件里的样例：第 299 天 / 26 年 / 12:00:00 / 批次 00001
+		// 客户邮件里的样例：第 299 天 / 26 年 / 12:00:00 / 批次 00001 / 穴号 07
 		var t = new DateTime(2026, 10, 26, 12, 0, 0);
-		var code = ThaCodeAssembly.Build(segs, t, 1);
-		var expect = "2" + "299" + "26" + "120000" + "02" + "08" + "00001" + "01" + "1";
+		var code = ThaCodeAssembly.Build(segs, t, 1, "07");
+		var expect = "2" + "299" + "26" + "120000" + "02" + "08" + "00001" + "07" + "1";
 		Check("按段拼出 24 位码（与客户字段表一致）", code == expect, $"{code} vs {expect}");
+		Check("PLC 穴号不足定长左补零", ThaCodeAssembly.Build(segs, t, 1, "7") == expect,
+			ThaCodeAssembly.Build(segs, t, 1, "7"));
+		Check("落库/显示用穴号按定长补零（2 → 02）",
+			ThaCodeAssembly.FormatCavity(segs, "2") == "02",
+			ThaCodeAssembly.FormatCavity(segs, "2") ?? "null");
+
+		// 旧配置仍是 Fixed/01，也必须按 PLC 穴号处理，不能继续用配置值。
+		var legacyCavity = new List<CodeSegment>
+		{
+			new() { Name = "穴号", Mode = CodeSegmentModes.Fixed, Value = "99", Length = 2 },
+		};
+		var legacyCode = ThaCodeAssembly.Build(legacyCavity, t, 1, "07");
+		Check("旧配置「穴号」段优先使用 PLC 穴号（忽略固定值 99）", legacyCode == "07", legacyCode);
+
+		// 配置页：穴号段只读，保存时规范化为 Cavity 并清空取值。
+		var cavityVm = CodeSegmentVM.From(legacyCavity[0]);
+		var savedCavity = cavityVm.ToModel();
+		Check("配置页穴号段锁定并清空手填值，保存为 Cavity",
+			cavityVm.IsCavity && savedCavity.Mode == CodeSegmentModes.Cavity && savedCavity.Value == "",
+			$"IsCavity={cavityVm.IsCavity} Mode={savedCavity.Mode} Value='{savedCavity.Value}'");
+
+		// 触发时读到的穴号校验：缺失 / 0 / 超段定长都不允许继续打码。
+		Check("PLC 穴号校验：7 通过", ThaCodeAssembly.ValidateCavity(segs, "7") == null,
+			ThaCodeAssembly.ValidateCavity(segs, "7"));
+		Check("PLC 穴号校验：缺失拒绝", ThaCodeAssembly.ValidateCavity(segs, null) != null);
+		Check("PLC 穴号校验：0 拒绝", ThaCodeAssembly.ValidateCavity(segs, "0") != null);
+		Check("PLC 穴号校验：超段定长拒绝", ThaCodeAssembly.ValidateCavity(segs, "123") != null);
+
+		// 带穴号调用生成器：传入值进入最终码；缺失/0/非法定长必须失败，不能退回纯时间码。
+		var cavityOnlyCfg = new AppConfig
+		{
+			CodeSegments = new List<CodeSegment>
+			{
+				new() { Name = "穴号", Mode = CodeSegmentModes.Cavity, Value = "", Length = 5 },
+			},
+		};
+		var generatedCavity = ThaCodeGenerator.Generate(cavityOnlyCfg, 20, "54321");
+		Check("生成器把本次 PLC 穴号拼入码", generatedCavity == "54321", generatedCavity ?? "null");
+		Check("生成器缺穴号 → 不生成码", ThaCodeGenerator.Generate(cavityOnlyCfg, 20, null) == null);
+		Check("生成器穴号 = 0 → 不生成码", ThaCodeGenerator.Generate(cavityOnlyCfg, 20, "0") == null);
+
+		var brokenCavity = new List<CodeSegment>
+		{
+			new() { Name = "穴号", Mode = CodeSegmentModes.Cavity, Value = "", Length = 0 },
+		};
+		Check("穴号段定长 = 0：仍识别为穴号段且校验失败",
+			ThaCodeAssembly.HasCavity(brokenCavity) && ThaCodeAssembly.ValidateCavity(brokenCavity, "54321") != null);
+		Check("穴号段定长非法：生成器不回退纯时间码",
+			ThaCodeGenerator.Generate(new AppConfig { CodeSegments = brokenCavity }, 20, "54321") == null);
 
 		Check("日期反解（DDD + yy + HHmmss 拼成完整时间）",
 			ThaCodeAssembly.TryParseTime(code, segs) is { } dt && dt == new DateTime(2026, 10, 26, 12, 0, 0),
@@ -229,7 +284,7 @@ public static class ThaSelfTest
 			&& Math.Abs(ThaProductionDay.MinutesApart(new DateTime(2026, 10, 27, 2, 0, 0), new DateTime(2026, 10, 26, 9, 0, 0))) > 10);
 
 		// 校验链：段模式下按总长 + 时间窗（用"当前生产日"的码，否则会被时间窗正确拒绝）
-		var live = ThaCodeAssembly.Build(segs, ThaProductionDay.Stamp(DateTime.Now, cfg.SerialResetHour), 1);
+		var live = ThaCodeAssembly.Build(segs, ThaProductionDay.Stamp(DateTime.Now, cfg.SerialResetHour), 1, "07");
 		Check("段模式：24 位全数字通过", ThaCodeValidator.Validate(live, cfg).Ok,
 			ThaCodeValidator.Validate(live, cfg).Reason);
 		Check("段模式：23 位 → 长度不符",
@@ -241,7 +296,7 @@ public static class ThaSelfTest
 			ThaCodeValidator.Validate("A" + live[1..], cfg).Reason);
 
 		// 时间窗：把时间段改成 2 小时前 → 超窗
-		var stale = ThaCodeAssembly.Build(segs, ThaProductionDay.Stamp(DateTime.Now.AddHours(-2), cfg.SerialResetHour), 1);
+		var stale = ThaCodeAssembly.Build(segs, ThaProductionDay.Stamp(DateTime.Now.AddHours(-2), cfg.SerialResetHour), 1, "07");
 		var staleV = ThaCodeValidator.Validate(stale, cfg);
 		Check("段模式：时间超出时间窗 → 拒绝",
 			!staleV.Ok && (staleV.Reason?.Contains("时间超窗") ?? false), staleV.Reason);
@@ -503,6 +558,7 @@ public static class ThaSelfTest
 		{
 			ProductCode = code,
 			MarkContent = code,          // 镭码内容（打标原文）
+			CavityNo = "02",             // 穴号（PLC %MW10800，按段定长补零）
 			OverallResult = 1,
 			UploadResult = (int)UploadResultCode.Ok,
 			WithstandResult = 1,
@@ -542,6 +598,13 @@ public static class ThaSelfTest
 		Check("是否复检落库为 NULL（PLC 未提供）", row.IsRetest == null, $"{row.IsRetest?.ToString() ?? "null"}");
 		Check("码等级落库 = A", row.ScanCodeLevel == "A", $"{row.ScanCodeLevel ?? "null"}");
 		Check("镭码内容落库 = 产品码（打标原文）", row.MarkContent == code, $"{row.MarkContent ?? "null"}");
+		Check("穴号落库 = 02", row.CavityNo == "02", $"{row.CavityNo ?? "null"}");
+		Check("产品记录行显示穴号", ThaHistoryRow.From(row).CavityNo == "02",
+			ThaHistoryRow.From(row).CavityNo);
+		Check("旧记录 / 未打码件穴号显示 --",
+			ThaHistoryRow.From(new ThaProductRecord { CavityNo = null }).CavityNo == "--"
+			&& ThaHistoryRow.From(new ThaProductRecord { CavityNo = " " }).CavityNo == "--");
+		Check("导出旧记录 / 无穴号件为空串", ThaExportRow.From(new ThaProductRecord()).穴号 == "");
 
 		// 产品码来源 = 扫码：未扫上时产品码为空，但码索引仍需按打码码推进到“已上传”
 		var markOnly = code + "M";
@@ -551,12 +614,14 @@ public static class ThaSelfTest
 		{
 			ProductCode = null,            // 未扫上 → 空
 			MarkContent = markOnly,        // 镭码内容（打标原文）
+			CavityNo = "05",               // 未扫码 / 产品码为空，穴号仍保留
 			UploadResult = (int)UploadResultCode.Ok,
 		};
 		Check("未扫码件可落库（产品码为空）", ThaDb.InsertProductRecord(noScan, markOnly));
 		var noScanRow = ThaDb.Db.Queryable<ThaProductRecord>().InSingle(noScan.Id);
 		Check("未扫码件产品码落库为 NULL", noScanRow?.ProductCode == null, $"{noScanRow?.ProductCode ?? "null"}");
 		Check("未扫码件镭码内容仍保留", noScanRow?.MarkContent == markOnly, $"{noScanRow?.MarkContent ?? "null"}");
+		Check("未扫码件穴号仍保留", noScanRow?.CavityNo == "05", $"{noScanRow?.CavityNo ?? "null"}");
 		Check("未扫码件码索引仍推进到已上传", ThaCodeStore.GetStatus(markOnly) == CodeStatus.Uploaded,
 			$"{ThaCodeStore.GetStatus(markOnly)}");
 
@@ -866,12 +931,20 @@ public static class ThaSelfTest
 				{
 					Id = SnowFlakeSingle.Instance.NextId(),
 					ProductCode = $"RPTSELFTEST_{i:D2}",
+					CavityNo = $"{i + 2:00}",
 					OverallResult = 1,
 					UploadResult = 1,
 					UploadState = 1,
 					CreateTime = DateTime.Now,
 					UpdateTime = DateTime.Now,
 					TopPinHeight1 = 1.234,
+					TopPinHeight8 = 1.238,
+					TopPinHeight15 = 1.245,
+					BottomPinHeight8 = 3.448,
+					TopPinPosX8 = 0.808,
+					TopPinPosY8 = 0.818,
+					BottomPinPosX8 = 1.188,
+					BottomPinPosY8 = 1.288,
 				};
 				recs.Add(r);
 				_testCodes.Add(r.ProductCode!);
@@ -891,15 +964,47 @@ public static class ThaSelfTest
 			// useHeaderRow:false 时字典键是 A/B/C…，单元格文本才是表头，需看 Values
 			var header = MiniExcel.Query(todayPath, useHeaderRow: false).First() as IDictionary<string, object>;
 			var headerValues = header?.Values.Select(v => v?.ToString()).ToList() ?? new List<string?>();
-			Check("表头第一列 = 采集时间，且含产品码/镭码内容/总结果/扫码结果",
+			Check("表头第一列 = 采集时间，且含产品码/镭码内容/穴号/总结果/扫码结果",
 				headerValues.FirstOrDefault() == "采集时间" && headerValues.Contains("产品码")
 				&& headerValues.Contains("镭码内容")
+				&& headerValues.Contains("穴号")
 				&& headerValues.Contains("总结果") && headerValues.Contains("扫码结果"),
 				string.Join("/", headerValues.Take(7)));
 			// 列位置：镭码内容紧跟产品码（导出/报表与界面列顺序一致）
 			Check("镭码内容紧跟在产品码右侧",
 				headerValues.IndexOf("镭码内容") == headerValues.IndexOf("产品码") + 1,
 				$"产品码@{headerValues.IndexOf("产品码")} 镭码内容@{headerValues.IndexOf("镭码内容")}");
+			Check("穴号紧跟在镭码内容右侧",
+				headerValues.IndexOf("穴号") == headerValues.IndexOf("镭码内容") + 1,
+				$"镭码内容@{headerValues.IndexOf("镭码内容")} 穴号@{headerValues.IndexOf("穴号")}");
+			Check("报表首行穴号 = 02", first?["穴号"]?.ToString() == "02", first?["穴号"]?.ToString() ?? "(空)");
+			var blank8Headers = new[]
+			{
+				"上针高8", "下针高8", "上位置度X8", "上位置度Y8", "下位置度X8", "下位置度Y8",
+			};
+			var shiftedTo16Headers = new[]
+			{
+				"上针高16", "下针高16", "上位置度X16", "上位置度Y16", "下位置度X16", "下位置度Y16",
+			};
+			Check("导出列头保留空8列并顺延到16",
+				blank8Headers.All(headerValues.Contains) && shiftedTo16Headers.All(headerValues.Contains)
+				&& !headerValues.Contains("上针高17") && !headerValues.Contains("下位置度Y17"),
+				string.Join("/", blank8Headers.Concat(shiftedTo16Headers).Where(h => !headerValues.Contains(h))));
+			Check("导出空8列单元格无数值",
+				blank8Headers.All(h => string.IsNullOrEmpty(first?[h]?.ToString())),
+				string.Join("/", blank8Headers.Select(h => $"{h}={first?[h] ?? "(null)"}")));
+			Check("导出原第8个上针高显示在列头9",
+				first?["上针高9"]?.ToString() == "1.238", first?["上针高9"]?.ToString() ?? "(空)");
+			Check("导出原第15个上针高显示在列头16",
+				first?["上针高16"]?.ToString() == "1.245", first?["上针高16"]?.ToString() ?? "(空)");
+			Check("导出原第8个下针高显示在列头9",
+				first?["下针高9"]?.ToString() == "3.448", first?["下针高9"]?.ToString() ?? "(空)");
+			Check("导出原第8个上位置度X/Y显示在列头9",
+				first?["上位置度X9"]?.ToString() == "0.808" && first?["上位置度Y9"]?.ToString() == "0.818",
+				$"X={first?["上位置度X9"] ?? "(空)"} Y={first?["上位置度Y9"] ?? "(空)"}");
+			Check("导出原第8个下位置度X/Y显示在列头9",
+				first?["下位置度X9"]?.ToString() == "1.188" && first?["下位置度Y9"]?.ToString() == "1.288",
+				$"X={first?["下位置度X9"] ?? "(空)"} Y={first?["下位置度Y9"] ?? "(空)"}");
 			Check("表头不含 记录ID / 上传结果 / 创建时间",
 				!headerValues.Contains("记录ID") && !headerValues.Contains("上传结果") && !headerValues.Contains("创建时间"),
 				string.Join("/", headerValues.Where(v => v is "记录ID" or "上传结果" or "创建时间")));

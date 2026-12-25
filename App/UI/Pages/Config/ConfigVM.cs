@@ -206,6 +206,12 @@ public partial class ConfigVM : UiVM<ConfigPage>
 				return;
 			if (!TryInt(CodeLength, 1, 64, "码长度", out var codeLength))
 				return;
+			if (CodeSegments.Any(x => x.IsCavity
+				&& (!int.TryParse(x.Length?.Trim(), out var cavityLength) || cavityLength <= 0)))
+			{
+				_ = ShowNotification("穴号段定长无效，必须为正整数", UiMessageType.Error);
+				return;
+			}
 			if (!TryInt(CodeTimeWindowMinutes, 0, 1440, "时间窗", out var timeWindow))
 				return;
 			if (!TryInt(SerialResetHour, 0, 23, "批次号清零时刻", out var resetHour))
@@ -391,7 +397,7 @@ public partial class ConfigVM : UiVM<ConfigPage>
   ""LaserMockDelayMs"": {AppConfig.LaserMockDelayMs},
 
   // ===== 码规则（分段拼装 / 纯时间码）=====
-  // 产品码分段（按顺序拼接）：Mode = Fixed 固定值 / Time 时间格式 / Serial 产品批次号
+  // 产品码分段（按顺序拼接）：Mode = Fixed 固定值 / Time 时间格式 / Serial 产品批次号 / Cavity PLC 穴号（打码触发读 %MW10800）
   ""CodeSegments"": [
 {codeSegmentsJson}
   ],
@@ -584,6 +590,11 @@ public partial class ConfigVM : UiVM<ConfigPage>
 	{
 		var target = row ?? SelectedCodeSegment;
 		if (target == null) return;
+		if (target.IsCavity)
+		{
+			_ = ShowNotification("「穴号」由 PLC 在打码触发时读取，不能删除", UiMessageType.Error);
+			return;
+		}
 		target.Changed -= RefreshCodePreview;
 		CodeSegments.Remove(target);
 		RefreshCodePreview();

@@ -23,9 +23,14 @@ public static class ThaCodeGenerator
 	/// 否则回落到"整码 = 纯时间码"（<see cref="AppConfig.CodeDateFormat"/>）。
 	/// 批次号（Serial 段）按生产日窗口取值（默认每天 8 点清零），日期段是否跟生产日走
 	/// 由 <see cref="AppConfig.DateFollowProductionDay"/> 决定。
+	/// <paramref name="cavity"/> 是打码触发时从 PLC %MW10800 读到的穴号。
 	/// </summary>
-	public static string? Generate(AppConfig cfg, int maxWaitMs = 3000)
+	public static string? Generate(AppConfig cfg, int maxWaitMs = 3000, string? cavity = null)
 	{
+		// 先校验穴号，再判断是否分段启用：即使穴号段被手工改坏定长，也必须失败而不是回退/少拼一段。
+		if (ThaCodeAssembly.ValidateCavity(cfg.CodeSegments, cavity) != null)
+			return null;
+
 		if (!ThaCodeAssembly.IsEnabled(cfg))
 			return Generate(cfg.CodeDateFormat, maxWaitMs);
 
@@ -37,7 +42,7 @@ public static class ThaCodeGenerator
 			var stamp = cfg.DateFollowProductionDay
 				? ThaProductionDay.Stamp(now, cfg.SerialResetHour)
 				: now;
-			var code = ThaCodeAssembly.Build(segments, stamp, ThaCodeStore.NextDailySerial(cfg.SerialResetHour));
+			var code = ThaCodeAssembly.Build(segments, stamp, ThaCodeStore.NextDailySerial(cfg.SerialResetHour), cavity);
 			if (!ThaCodeStore.Exists(code))
 				return code;
 

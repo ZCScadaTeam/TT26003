@@ -769,7 +769,8 @@ public sealed class MockScanner(AppConfig cfg) : IScanner
 		// 默认：返回打码站刚生成的码（同一件产品流转），无则按当前配置（含分段/批次号）生成一个合法码
 		var code = MockDeviceBus.LastMarkedCode;
 		if (string.IsNullOrEmpty(code))
-			code = ThaCodeGenerator.Generate(cfg, 200);
+			code = ThaCodeGenerator.Generate(cfg, 200,
+				ThaCodeAssembly.HasCavity(cfg.CodeSegments) ? "1" : null);
 		if (string.IsNullOrEmpty(code))
 			code = ThaCodeGenerator.Format(DateTime.Now, cfg.CodeDateFormat);
 		return new ScanRead(true, code, code, null, false);

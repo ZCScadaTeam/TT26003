@@ -8,6 +8,7 @@ namespace AppZC.Services;
 /// 单一来源：统计页手工导出（DateVM）与每日自动报表（<see cref="ThaDailyReport"/>）共用本类型，
 /// 避免两处各维护 100+ 列导致列顺序漂移。
 /// 未采集值一律导出空/`--`，不把 null 伪装成 0.000。
+/// 注意：针高/位置度属性名沿用原采集字段序号；现场编号从 8 起列头整体后移一位，编号 8 为无数据空列。
 /// </summary>
 public sealed class ThaExportRow
 {
@@ -23,6 +24,10 @@ public sealed class ThaExportRow
 	[MiniExcelLibs.Attributes.ExcelColumnName("镭码内容")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(24)]
 	public string 镭码内容 { get; set; } = "";
+	/// <summary>穴号（打码触发时从 PLC %MW10800 读到，按段定长左补零；未打码 / 旧记录为空）。</summary>
+	[MiniExcelLibs.Attributes.ExcelColumnName("穴号")]
+	[MiniExcelLibs.Attributes.ExcelColumnWidth(10)]
+	public string 穴号 { get; set; } = "";
 	/// <summary>码等级（从枪回包拆出，如 A；未采集 / 无等级为空）。</summary>
 	[MiniExcelLibs.Attributes.ExcelColumnName("码等级")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(10)]
@@ -68,26 +73,29 @@ public sealed class ThaExportRow
 	public string 上针高7 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上针高8")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上针高8 { get; set; } = "";
+	public string 上针高8空列 { get; set; } = ""; // 现场编号8空列，无数据
 	[MiniExcelLibs.Attributes.ExcelColumnName("上针高9")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上针高9 { get; set; } = "";
+	public string 上针高8 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上针高10")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上针高10 { get; set; } = "";
+	public string 上针高9 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上针高11")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上针高11 { get; set; } = "";
+	public string 上针高10 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上针高12")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上针高12 { get; set; } = "";
+	public string 上针高11 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上针高13")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上针高13 { get; set; } = "";
+	public string 上针高12 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上针高14")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上针高14 { get; set; } = "";
+	public string 上针高13 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上针高15")]
+	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
+	public string 上针高14 { get; set; } = "";
+	[MiniExcelLibs.Attributes.ExcelColumnName("上针高16")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
 	public string 上针高15 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高1")]
@@ -113,26 +121,29 @@ public sealed class ThaExportRow
 	public string 下针高7 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高8")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下针高8 { get; set; } = "";
+	public string 下针高8空列 { get; set; } = ""; // 现场编号8空列，无数据
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高9")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下针高9 { get; set; } = "";
+	public string 下针高8 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高10")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下针高10 { get; set; } = "";
+	public string 下针高9 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高11")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下针高11 { get; set; } = "";
+	public string 下针高10 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高12")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下针高12 { get; set; } = "";
+	public string 下针高11 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高13")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下针高13 { get; set; } = "";
+	public string 下针高12 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高14")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下针高14 { get; set; } = "";
+	public string 下针高13 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下针高15")]
+	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
+	public string 下针高14 { get; set; } = "";
+	[MiniExcelLibs.Attributes.ExcelColumnName("下针高16")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
 	public string 下针高15 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X1")]
@@ -179,50 +190,56 @@ public sealed class ThaExportRow
 	public string 上位置度Y7 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X8")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度X8 { get; set; } = "";
+	public string 上位置度X8空列 { get; set; } = ""; // 现场编号8空列，无数据
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y8")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度Y8 { get; set; } = "";
+	public string 上位置度Y8空列 { get; set; } = ""; // 现场编号8空列，无数据
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X9")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度X9 { get; set; } = "";
+	public string 上位置度X8 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y9")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度Y9 { get; set; } = "";
+	public string 上位置度Y8 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X10")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度X10 { get; set; } = "";
+	public string 上位置度X9 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y10")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度Y10 { get; set; } = "";
+	public string 上位置度Y9 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X11")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度X11 { get; set; } = "";
+	public string 上位置度X10 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y11")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度Y11 { get; set; } = "";
+	public string 上位置度Y10 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X12")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度X12 { get; set; } = "";
+	public string 上位置度X11 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y12")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度Y12 { get; set; } = "";
+	public string 上位置度Y11 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X13")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度X13 { get; set; } = "";
+	public string 上位置度X12 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y13")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度Y13 { get; set; } = "";
+	public string 上位置度Y12 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X14")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度X14 { get; set; } = "";
+	public string 上位置度X13 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y14")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度Y14 { get; set; } = "";
+	public string 上位置度Y13 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X15")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 上位置度X15 { get; set; } = "";
+	public string 上位置度X14 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y15")]
+	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
+	public string 上位置度Y14 { get; set; } = "";
+	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度X16")]
+	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
+	public string 上位置度X15 { get; set; } = "";
+	[MiniExcelLibs.Attributes.ExcelColumnName("上位置度Y16")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
 	public string 上位置度Y15 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X1")]
@@ -269,50 +286,56 @@ public sealed class ThaExportRow
 	public string 下位置度Y7 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X8")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度X8 { get; set; } = "";
+	public string 下位置度X8空列 { get; set; } = ""; // 现场编号8空列，无数据
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y8")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度Y8 { get; set; } = "";
+	public string 下位置度Y8空列 { get; set; } = ""; // 现场编号8空列，无数据
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X9")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度X9 { get; set; } = "";
+	public string 下位置度X8 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y9")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度Y9 { get; set; } = "";
+	public string 下位置度Y8 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X10")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度X10 { get; set; } = "";
+	public string 下位置度X9 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y10")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度Y10 { get; set; } = "";
+	public string 下位置度Y9 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X11")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度X11 { get; set; } = "";
+	public string 下位置度X10 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y11")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度Y11 { get; set; } = "";
+	public string 下位置度Y10 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X12")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度X12 { get; set; } = "";
+	public string 下位置度X11 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y12")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度Y12 { get; set; } = "";
+	public string 下位置度Y11 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X13")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度X13 { get; set; } = "";
+	public string 下位置度X12 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y13")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度Y13 { get; set; } = "";
+	public string 下位置度Y12 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X14")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度X14 { get; set; } = "";
+	public string 下位置度X13 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y14")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度Y14 { get; set; } = "";
+	public string 下位置度Y13 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X15")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
-	public string 下位置度X15 { get; set; } = "";
+	public string 下位置度X14 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y15")]
+	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
+	public string 下位置度Y14 { get; set; } = "";
+	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度X16")]
+	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
+	public string 下位置度X15 { get; set; } = "";
+	[MiniExcelLibs.Attributes.ExcelColumnName("下位置度Y16")]
 	[MiniExcelLibs.Attributes.ExcelColumnWidth(12)]
 	public string 下位置度Y15 { get; set; } = "";
 	[MiniExcelLibs.Attributes.ExcelColumnName("更新时间")]
@@ -325,6 +348,7 @@ public sealed class ThaExportRow
 		采集时间 = r.CreateTime.ToString("yyyy-MM-dd HH:mm:ss"),
 		产品码 = r.ProductCode ?? "",
 		镭码内容 = r.MarkContent ?? "",
+		穴号 = r.CavityNo ?? "",
 		码等级 = r.ScanCodeLevel ?? "",
 		总结果 = Tha26003.ResultText(r.OverallResult),
 		扫码结果 = Tha26003.ResultText(r.ScanResult),

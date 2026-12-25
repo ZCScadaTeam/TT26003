@@ -21,31 +21,62 @@ public partial class CodeSegmentVM
 	/// <summary>定长（不足左补 0，超长保留低位）。</summary>
 	public partial string Length { get; set; } = "1";
 
+	/// <summary>穴号段：值由打码触发读取 PLC %MW10800，配置页锁定，不能改值/方式/段名/定长。</summary>
+	public partial bool IsCavity { get; set; }
+
 	/// <summary>取值方式下拉项。</summary>
-	public string[] ModeOptions { get; } = CodeSegmentModes.AllWithHint;
+	public string[] ModeOptions { get; } = CodeSegmentModes.InputWithHint;
 
 	/// <summary>任一项变更时通知宿主刷新"总长/示例"。</summary>
 	public event Action? Changed;
 
-	partial void OnNameChanged(string value) => Changed?.Invoke();
-	partial void OnModeDisplayChanged(string value) => Changed?.Invoke();
+	partial void OnNameChanged(string value)
+	{
+		RefreshCavityFlag();
+		Changed?.Invoke();
+	}
+
+	partial void OnModeDisplayChanged(string value)
+	{
+		RefreshCavityFlag();
+		Changed?.Invoke();
+	}
+
 	partial void OnValueChanged(string value) => Changed?.Invoke();
 	partial void OnLengthChanged(string value) => Changed?.Invoke();
 
-	/// <summary>转成配置模型（长度非法按 0 处理 = 该段跳过）。</summary>
-	public CodeSegment ToModel() => new()
+	private void RefreshCavityFlag()
 	{
-		Name = Name?.Trim() ?? "",
-		Mode = CodeSegmentModes.Parse(ModeDisplay),
-		Value = Value ?? "",
-		Length = int.TryParse(Length?.Trim(), out var n) && n > 0 ? n : 0,
-	};
+		var isCavity = ThaCodeAssembly.IsCavitySegment(Name, ModeDisplay);
+		if (IsCavity != isCavity)
+			IsCavity = isCavity;
+		// 穴号只认本次触发从 PLC 读到的值，不在内存/配置文件里保留手填旧值。
+		if (isCavity && !string.IsNullOrEmpty(Value))
+			Value = "";
+	}
 
-	public static CodeSegmentVM From(CodeSegment seg) => new()
+	/// <summary>转成配置模型（长度非法按 0 处理 = 该段跳过）。</summary>
+	public CodeSegment ToModel()
 	{
-		Name = seg.Name,
-		ModeDisplay = CodeSegmentModes.ToDisplay(seg.Mode),
-		Value = seg.Value,
-		Length = seg.Length.ToString(),
-	};
+		var isCavity = IsCavity || ThaCodeAssembly.IsCavitySegment(Name, ModeDisplay);
+		return new CodeSegment
+		{
+			Name = Name?.Trim() ?? "",
+			Mode = isCavity ? CodeSegmentModes.Cavity : CodeSegmentModes.Parse(ModeDisplay),
+			Value = isCavity ? "" : Value ?? "",
+			Length = int.TryParse(Length?.Trim(), out var n) && n > 0 ? n : 0,
+		};
+	}
+
+	public static CodeSegmentVM From(CodeSegment seg)
+	{
+		var isCavity = ThaCodeAssembly.IsCavitySegment(seg);
+		return new CodeSegmentVM
+		{
+			Name = seg.Name,
+			ModeDisplay = CodeSegmentModes.ToDisplay(isCavity ? CodeSegmentModes.Cavity : seg.Mode),
+			Value = isCavity ? "" : seg.Value,
+			Length = seg.Length.ToString(),
+		};
+	}
 }

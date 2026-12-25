@@ -11,6 +11,7 @@ namespace AppZC.Services;
 /// 通讯库：HslCommunication 13.0.1，设备类 InovanceTcpNet（汇川，派生自 ModbusTcpNet）。
 ///   信号区  %MW10500 打码触发 / 10502 打码结果 / 10520 读码触发 / 10522 读码结果
 ///           %MW10530 上传触发 / 10532 上传结果 / 10560 读码回写(20WORD)
+///           %MW10800 打码穴号（打码触发时读取）
 ///   回写区  %MW10420 打码内容回写(40WORD)
 ///   数据区  %MW10002 结果字(7WORD) / 10022 上针高15 / 10122 下针高15 / 10220 上位置度15X/Y / 10320 下位置度15X/Y
 ///   心跳    %MW20502（0.5s 写 1）
@@ -23,6 +24,8 @@ public static class Tha26003
 	// ===== 信号区 PLC 编程地址（%MW 编号；Rev.2 全部 ≤65535，默认直传为 Modbus 寄存器号）=====
 	public const int MwMarkTrigger = 10500;   // PLC→PC 打码触发（写 1）
 	public const int MwMarkResult = 10502;    // PC→PLC 打码结果码
+	/// <summary>PLC→PC 打码穴号：打码触发时读取 1 WORD，十进制值写入码规则的穴号段。</summary>
+	public const int MwMarkCavity = 10800;
 	public const int MwScanTrigger = 10520;   // PLC→PC 读码触发（写 1）
 	public const int MwScanResult = 10522;    // PC→PLC 读码结果码
 	public const int MwUploadTrigger = 10700; // PLC→PC 采集(上传)触发（写 1），**独立于读码站**：前面 NG 不扫码的产品同样要上传

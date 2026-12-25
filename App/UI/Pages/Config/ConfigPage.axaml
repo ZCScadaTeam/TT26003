@@ -164,9 +164,10 @@
                 <LinearPanel Orientation="Vertical" Spacing="15">
                     <TextBlock Text="码规则（分段拼装 / 纯时间码）" FontSize="18" FontWeight="Bold" />
                     <TextBlock Text="打标内容 = 码 = 按下面【产品码分段】的顺序拼接（每段定长，不足左补 0，超长保留低位）。
-取值方式：Fixed=固定值 / Time=按时间格式取（HHmmss 时刻、yy 年份、DDD 年内天序 001-366、MMdd 月日）/ Serial=产品批次号（当天流水）。
+取值方式：Fixed=固定值 / Time=按时间格式取（HHmmss 时刻、yy 年份、DDD 年内天序 001-366、MMdd 月日）/ Serial=产品批次号（当天流水）/ Cavity=PLC 穴号。
+穴号段（Cavity）在每次打码触发 %MW10500 时读取 PLC %MW10800（1 个 WORD 的十进制数，按段定长左补 0），不在配置页填写；该段的段名、取值方式、取值和定长已锁定，也不能删除。
 产品批次号 5 位、**每天早上 8 点清零**：8:00 后首件 = 00001、次件 = 00002；00:00-07:59 打码的仍算前一天、流水继续累加。
-**分段全部删空 = 回到纯时间码模式**（用「码格式」整码生成，默认 yyMMddHHmmss）。
+若码规则不含任何有效段（如旧配置为空）= 回到纯时间码模式（用「码格式」整码生成，默认 yyMMddHHmmss）。
 读码站校验链：长度（分段时为各段定长之和） → 全数字 → 时间窗（把各 Time 段拼起来反解真实时间） → 重码状态机。"
                                FontSize="12" Foreground="{DynamicResource TextTertiaryBrush}" TextWrapping="Wrap" />
                     <Grid ColumnDefinitions="140,*,140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
@@ -208,17 +209,44 @@
                               HeadersVisibility="Column" RowHeight="30" Height="230"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="段名" Binding="{Binding Name}" Width="2*" />
-                            <DataGridTemplateColumn Header="取值方式" Width="2*">
+                            <DataGridTemplateColumn Header="段名" Width="2*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="pages:CodeSegmentVM">
-                                        <ComboBox ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding ModeDisplay}"
-                                                  HorizontalAlignment="Stretch" FontSize="12" />
+                                        <TextBox Text="{Binding Name}" IsEnabled="{Binding !IsCavity}"
+                                                 HorizontalAlignment="Stretch" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="取值 / 时间格式" Binding="{Binding Value}" Width="2*" />
-                            <DataGridTextColumn Header="定长" Binding="{Binding Length}" Width="*" />
+                            <DataGridTemplateColumn Header="取值方式" Width="2*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="pages:CodeSegmentVM">
+                                        <Grid>
+                                            <ComboBox ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding ModeDisplay}"
+                                                      IsVisible="{Binding !IsCavity}"
+                                                      HorizontalAlignment="Stretch" FontSize="12" />
+                                            <TextBlock Text="{Binding ModeDisplay}" IsVisible="{Binding IsCavity}"
+                                                       VerticalAlignment="Center" Margin="6,0" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="取值 / 时间格式" Width="2*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="pages:CodeSegmentVM">
+                                        <TextBox Text="{Binding Value}" IsEnabled="{Binding !IsCavity}"
+                                                 HorizontalAlignment="Stretch"
+                                                 ToolTip.Tip="穴号段由 PLC %MW10800 在打码触发时提供，配置页不可修改" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="定长" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="pages:CodeSegmentVM">
+                                        <TextBox Text="{Binding Length}" IsEnabled="{Binding !IsCavity}"
+                                                 HorizontalAlignment="Stretch" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
 

@@ -24,6 +24,8 @@ internal static class Program
 	// 站地址（%MW 编程地址 → Modbus 寄存器）
 	private static readonly int A_MarkTrig = R(10500);
 	private static readonly int A_MarkRes = R(10502);
+	/// <summary>PLC 给本次打码件的穴号（1 WORD 数字），打码触发 10500 时由上位机读取。</summary>
+	private static readonly int A_MarkCavity = R(10800);
 	private static readonly int A_ScanTrig = R(10520);
 	private static readonly int A_ScanRes = R(10522);
 	private static readonly int A_UploadTrig = R(10700);
@@ -106,6 +108,7 @@ internal static class Program
 		Console.WriteLine("  [--mismatch] 启动参数：读码触发时把 %MW10580 写成不同的码（验证错码判定）");
 		Console.WriteLine("  [d] 换一件新数据（重新生成测量值）   [f] 查看冻结状态   [q] 退出");
 		Console.WriteLine("  数据区(Rev.2)：%MW10002 结果字 / %MW10022 上针高15 / %MW10122 下针高15 / %MW10220 上位置度16X/Y / %MW10320 下位置度16X/Y");
+		Console.WriteLine($"  打码穴号：%MW10800（每件轮换 1~12，上位机在 10500 触发时读取）");
 		Console.WriteLine($"  地址映射：%MW10500→寄存器{A_MarkTrig}  %MW10002→寄存器{A_Result}  %MW20502→寄存器{A_Heartbeat}");
 		Console.WriteLine($"  读码站比对：%MW10580 为 PLC 附带前站镭码（40WORD），读码触发时自动从 %MW10420 搬运过来");
 		Console.WriteLine();
@@ -261,6 +264,7 @@ internal static class Program
 			WriteU16(A_Result, 1);          // 导通耐压 OK
 			WriteU16(A_Result + 2, 1);      // 针高 OK
 			WriteU16(A_Result + 4, partNo % 3 == 0 ? (ushort)2 : (ushort)1); // 每 3 件造一个位置度 NG
+			WriteU16(A_MarkCavity, (ushort)((partNo - 1) % 12 + 1)); // 每件轮换穴号 1~12
 
 			for (int i = 0; i < 15; i++)
 			{

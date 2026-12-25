@@ -162,7 +162,7 @@ public class AppConfig : ConfigBase
 
 	/// <summary>
 	/// 产品码（打码内容）分段模板：按顺序拼接，默认按客户确认的触点元件 24 位结构预置。
-	/// 每段 = 名称 + 取值方式（Fixed 固定值 / Time 时间格式 / Serial 产品批次号）+ 取值或格式 + 定长。
+	/// 每段 = 名称 + 取值方式（Fixed 固定值 / Time 时间格式 / Serial 产品批次号 / Cavity PLC 穴号）+ 取值或格式 + 定长。
 	/// **全部清空 = 回到纯时间码模式**（整码 = CodeDateFormat）。
 	/// </summary>
 	public List<CodeSegment> CodeSegments { get; set; } = DefaultCodeSegments();
@@ -181,7 +181,8 @@ public class AppConfig : ConfigBase
 		new() { Name = "海拉零件号", Mode = "Fixed", Value = "02", Length = 2 },
 		new() { Name = "图纸版本", Mode = "Fixed", Value = "08", Length = 2 },
 		new() { Name = "产品批次号", Mode = "Serial", Value = "", Length = 5 },
-		new() { Name = "穴号", Mode = "Fixed", Value = "01", Length = 2 },
+		// 穴号在打码触发时从 PLC %MW10800 读取，不能使用配置里的固定值。
+		new() { Name = "穴号", Mode = CodeSegmentModes.Cavity, Value = "", Length = 2 },
 		new() { Name = "原材料编号", Mode = "Fixed", Value = "1", Length = 1 },
 	};
 

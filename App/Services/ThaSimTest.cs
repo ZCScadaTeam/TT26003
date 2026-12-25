@@ -122,6 +122,27 @@ public static class ThaSimTest
 			var coded = records.Where(r => !string.IsNullOrWhiteSpace(r.ProductCode)).ToList();
 			var noCode = records.Where(r => string.IsNullOrWhiteSpace(r.ProductCode)).ToList();
 
+			// 穴号链路：模拟器每件把 %MW10800 轮换为 1~12，产品码的穴号切片必须来自 PLC 且不再固定为 01。
+			var cavityLayout = ThaCodeAssembly.Layout(cfg.CodeSegments ?? new List<CodeSegment>())
+				.FirstOrDefault(x => ThaCodeAssembly.IsCavitySegment(x.Segment));
+			Check("码规则包含 PLC 穴号段", cavityLayout.Segment != null);
+			if (cavityLayout.Segment != null)
+			{
+				var cavityValues = coded.Select(r =>
+					r.ProductCode != null && r.ProductCode.Length >= cavityLayout.Offset + cavityLayout.Length
+						? r.ProductCode.Substring(cavityLayout.Offset, cavityLayout.Length)
+						: "").ToList();
+				Check("产品码穴号来自 PLC %MW10800（模拟器轮换 01~12，非固定 01）",
+					cavityValues.Count > 0
+						&& cavityValues.All(v => int.TryParse(v, out var n) && n is >= 1 and <= 12)
+						&& cavityValues.Any(v => v != "01"),
+					string.Join(",", cavityValues));
+				var recordCavities = coded.Select(r => r.CavityNo ?? "").ToList();
+				Check("落库记录穴号与码内穴号一致",
+					cavityValues.Count == recordCavities.Count && cavityValues.SequenceEqual(recordCavities),
+					$"码内={string.Join(",", cavityValues)} 记录={string.Join(",", recordCavities)}");
+			}
+
 			Check("有码件的产品码非空", coded.Count > 0 && coded.All(r => !string.IsNullOrWhiteSpace(r.ProductCode)),
 				$"有码 {coded.Count} / 无码 {noCode.Count}");
 			Check("有码件上传结果全部 OK(1)", coded.All(r => r.UploadResult == 1),
@@ -143,9 +164,12 @@ public static class ThaSimTest
 			Check("无码上传有落库（不是丢数据）", noCode.Count >= 1, $"实际 {noCode.Count} 件");
 			if (noCode.Count > 0)
 			{
-				Check("无码记录的 产品码 为 NULL（非空串）",
-					noCode.All(r => r.ProductCode == null),
-					string.Join(",", noCode.Select(r => r.ProductCode ?? "null")));
+			Check("无码记录的 产品码 为 NULL（非空串）",
+				noCode.All(r => r.ProductCode == null),
+				string.Join(",", noCode.Select(r => r.ProductCode ?? "null")));
+			Check("无码上传件穴号为空（不继承上一件）",
+				noCode.All(r => r.CavityNo == null),
+				string.Join(",", noCode.Select(r => r.CavityNo ?? "null")));
 				Check("无码记录的 上传结果 = 1（落库成功，码为空不算落库失败）",
 					noCode.All(r => r.UploadResult == 1),
 					string.Join(",", noCode.Select(r => r.UploadResult?.ToString() ?? "null")));

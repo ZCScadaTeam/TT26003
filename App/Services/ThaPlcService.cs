@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
 using AppZC.Configs;
@@ -72,13 +73,13 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 	// 打码与读码现在并行跑，共用 _ctx 会出现「打码B 顶掉 扫码A 的上下文 → 上传落库把 A 的扫码结果记到 B 上」。
 	// 拆成两个不可变 record：写用 Volatile.Write（引用赋值原子），上传站用 Interlocked.Exchange
 	// 「读并清空」，因此不需要额外加锁，也不会读到一个被并发改写的半边对象。
-	/// <summary>打码站产出（上传站消费后清空）。Content = 本件下发给打标机的打标原文（镭码内容），Ok 才有 Code。</summary>
-	private sealed record MarkCtx(string? Code, DateTime? MarkTime, string? Content);
+	/// <summary>打码站产出（上传站消费后清空）。Content = 本件下发给打标机的打标原文（镭码内容），CavityNo = 本件穴号（按段定长补零），Ok 才有 Code。</summary>
+	private sealed record MarkCtx(string? Code, DateTime? MarkTime, string? Content, string? CavityNo);
 
 	/// <summary>读码站产出（上传站消费后清空）。ScannedCode 为纯码，ScanLevel 为码等级（无等级为 null）。</summary>
 	private sealed record ScanCtx(int? ScanResult, DateTime? ScanTime, string? ScannedCode, string? ScanRaw, string? ScanLevel);
 
-	private static readonly MarkCtx EmptyMarkCtx = new(null, null, null);
+	private static readonly MarkCtx EmptyMarkCtx = new(null, null, null, null);
 	private static readonly ScanCtx EmptyScanCtx = new(null, null, null, null, null);
 
 	private MarkCtx _markCtx = EmptyMarkCtx;
@@ -247,12 +248,38 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		LogFailOnce($"[THA-PLC] 读上传站信号块 {Tha26003.MwUploadBlockBase} 失败：{uploadSig.Message}");
 	}
 
-	// 4a) 打码触发（内容一律由 MES 按「码规则 → 产品码分段」生成）
+	// 4a) 打码触发：码规则含穴号段时，先取触发时刻的 PLC 穴号（%MW10800），再清触发并入队。
+	//     穴号随作业一起传递，避免排队期间 PLC 更新成下一件的穴号。
 	if (markTrig == 1)
 	{
+		var cavityNeeded = ThaCodeAssembly.HasCavity(cfg.CodeSegments);
+		int? cavityWord = null;
+		if (cavityNeeded)
+			cavityWord = await ReadMarkCavityAsync();
+
 		await WriteNowAsync(R(Tha26003.MwMarkTrigger), 0);
-		Enqueue(new StationJob(StationKind.Mark, null));
-		LogMgr.Instance.Info("[THA-PLC] 打码触发");
+
+		var cavity = cavityWord?.ToString(CultureInfo.InvariantCulture);
+		string? cavityError = null;
+		if (cavityNeeded)
+		{
+			cavityError = cavityWord == null
+				? $"读取 {Tha26003.MwText(Tha26003.MwMarkCavity)} 穴号失败"
+				: ThaCodeAssembly.ValidateCavity(cfg.CodeSegments, cavity);
+		}
+
+		if (cavityError != null)
+		{
+			// IO 线程不直接写 SQLite/弹窗；把失败原因随打码作业交给消费线程统一落流水、告警。
+			Enqueue(new StationJob(StationKind.Mark, null, CavityError: cavityError));
+		}
+		else
+		{
+			Enqueue(new StationJob(StationKind.Mark, null, PlcCavity: cavity));
+			LogMgr.Instance.Info(cavityNeeded
+				? $"[THA-PLC] 打码触发（{Tha26003.MwText(Tha26003.MwMarkCavity)} 穴号={cavity}）"
+				: "[THA-PLC] 打码触发");
+		}
 	}
 
 	// 4b) 读码触发：先把 PLC 附带的前站镭码（%MW10580）读回，随作业一起入队 ——
@@ -633,6 +660,48 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		return string.IsNullOrWhiteSpace(text) ? null : text;
 	}
 
+	/// <summary>
+	/// 打码触发时读取 PLC 穴号（<c>%MW10800</c>，1 WORD 无符号整数）。
+	/// **只能在 IO 循环线程调用**；读失败返回 null，由调用方阻止本次打码并告警。
+	/// </summary>
+	private async Task<int?> ReadMarkCavityAsync()
+	{
+		if (_client == null) return null;
+		try
+		{
+			var res = await _client.ReadAsync(R(Tha26003.MwMarkCavity), 1);
+			if (!res.IsSuccess || res.Content is not { Length: >= 2 })
+			{
+				LogMgr.Instance.Error($"[THA-PLC] 读 {Tha26003.MwText(Tha26003.MwMarkCavity)} 穴号失败：{res.Message}");
+				return null;
+			}
+			return Tha26003.Word(res.Content, 0);
+		}
+		catch (Exception ex)
+		{
+			LogMgr.Instance.Error($"[THA-PLC] 读 {Tha26003.MwText(Tha26003.MwMarkCavity)} 穴号异常：{ex.Message}");
+			return null;
+		}
+	}
+
+	/// <summary>穴号读取/校验失败：统一写打码流水、运行日志并弹窗，不写 %MW10502。</summary>
+	private void FailMarkCavity(string error, DateTime requestTime, int durationMs)
+	{
+		LogMgr.Instance.Error($"[THA-MARK] 穴号无效，本次不打码：{error}");
+		ThaDb.LogMark(new ThaMarkLog
+		{
+			Result = (int)MarkResultCode.GenerateFailed,
+			Message = Truncate(error, 256),
+			RequestTime = requestTime,
+			DurationMs = durationMs,
+			LaserMode = _laser?.Mode,
+		});
+		RaiseAlarm("打码失败（大族打标机）：穴号无效",
+			$"原因：{error}\n"
+			+ "打码完成位：未写（%MW10502 保持 0）\n"
+			+ $"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+	}
+
 	// ----- 打码站 -----
 
 	private async Task RunMarkAsync(StationJob job, CancellationToken ctk)
@@ -641,8 +710,17 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		var sw = Stopwatch.StartNew();
 		var requestTime = DateTime.Now;
 
-		// 1) 取内容：按「码规则 → 产品码分段」拼装（未配置分段则回落纯时间码）
-		var content = ThaCodeGenerator.Generate(cfg, cfg.CodeMaxWaitMs);
+		// 1) 校验本次触发读到的 PLC 穴号（码规则无穴号段时直接通过）
+		var cavityError = job.CavityError ?? ThaCodeAssembly.ValidateCavity(cfg.CodeSegments, job.PlcCavity);
+		if (cavityError != null)
+		{
+			FailMarkCavity(cavityError, requestTime, (int)sw.ElapsedMilliseconds);
+			return;
+		}
+		var cavityNo = ThaCodeAssembly.FormatCavity(cfg.CodeSegments, job.PlcCavity);
+
+		// 2) 取内容：按「码规则 → 产品码分段」拼装，穴号使用本次触发读到的 PLC 值
+		var content = ThaCodeGenerator.Generate(cfg, cfg.CodeMaxWaitMs, job.PlcCavity);
 
 		if (string.IsNullOrWhiteSpace(content))
 		{
@@ -662,10 +740,10 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 			return;
 		}
 
-		// 2) 回写打码内容给 PLC（让 PLC 能显示/绑定本件码）
+		// 3) 回写打码内容给 PLC（让 PLC 能显示/绑定本件码）
 		_pendingWrites.Enqueue(new PendingWrite(R(Tha26003.MwMarkEcho), Tha26003.EncodeAsciiWords(content, Tha26003.MarkEchoWords)));
 
-		// 3) 下发打标并等回执
+		// 4) 下发打标并等回执
 		var marker = _laser;
 		MarkerResult result;
 		if (marker == null)
@@ -689,7 +767,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		var responseTime = DateTime.Now;
 		sw.Stop();
 
-		// 4) 登记码索引（仅 OK 才登记，保证 NG 的码不会被后续误判为"已打码"）
+		// 5) 登记码索引（仅 OK 才登记，保证 NG 的码不会被后续误判为"已打码"）
 		if (result.Ok)
 		{
 			var registered = ThaCodeStore.TryRegisterMarked(content, content, requestTime);
@@ -704,10 +782,10 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 			}
 		}
 
-		// 5) 写打码站上下文（上传站消费）。只放上传落库要用的码 + 主页卡片要显示的时间；
+		// 6) 写打码站上下文（上传站消费）。只放上传落库要用的码 + 主页卡片要显示的时间；
 		//    读码站有自己独立的 ScanCtx，两站并行时互不覆盖。
 		var doneCode = Tha26003.MarkDoneCode(result.Code);
-		Volatile.Write(ref _markCtx, new MarkCtx(result.Ok ? content : null, requestTime, content));
+		Volatile.Write(ref _markCtx, new MarkCtx(result.Ok ? content : null, requestTime, content, cavityNo));
 
 		// 新件开始 → 清掉上一件遗留的读码上下文。
 		// 现场时序是「打码 → 采集 → 读码」：上一件的扫码结果如果不在此清，会被本件的上传
@@ -732,7 +810,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		if (doneCode != null)
 			_pendingWrites.Enqueue(new PendingWrite(R(Tha26003.MwMarkResult), new short[] { (short)doneCode.Value }));
 
-		LogMgr.Instance.Info($"[THA-MARK] 内容={content} 结果={Tha26003.MarkReasonText(result.Code)}"
+		LogMgr.Instance.Info($"[THA-MARK] 内容={content} 穴号={cavityNo ?? "-"} 结果={Tha26003.MarkReasonText(result.Code)}"
 			+ $"，10502={(doneCode?.ToString() ?? "不写（保持0）")} 耗时={sw.ElapsedMilliseconds}ms {result.Message}");
 
 		// 打码未成功（回执没带 OK / 无回执 / 连不上 / 回执不符）→ 弹窗提示操作员（PLC 侧不写完成位）
@@ -1003,6 +1081,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 
 		var markContent = mark.Content;        // 镭码内容（打标原文）：写入「镭码内容」列，并用于码索引 / 防重复
 		var markCode = mark.Code;              // 打码成功时的码（码索引状态机用）
+		var cavityNo = mark.CavityNo;          // 本件穴号（打码触发时读取，按段定长补零）
 		var scanCode = scan.ScannedCode;      // 读码站读到的纯码：**产品码列的唯一来源**
 
 		// 重复上传保护①：同码已“已上传”说明 PLC 重复触发，不能重复插入记录
@@ -1055,6 +1134,8 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 			ProductCode = string.IsNullOrWhiteSpace(scanCode) ? null : scanCode,
 			// 镭码内容 = 本件下发给打标机的打标原文
 			MarkContent = Truncate(markContent, 64),
+			// 穴号 = 本件打码触发时从 PLC %MW10800 读到的值
+			CavityNo = Truncate(cavityNo, 16),
 			ScanResult = scan.ScanResult,
 			ScanCodeRaw = scan.ScanRaw,
 			// 码等级：随扫码成功一起带下来（未扫码 / 内容里没写等级 → null）
@@ -1093,6 +1174,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 
 		LogMgr.Instance.Info($"[THA-UPLOAD] 产品码={(codeMissing ? "(未扫上→空)" : scanCode)}"
 			+ $" 镭码内容={record.MarkContent ?? "(无)"}"
+			+ $" 穴号={record.CavityNo ?? "--"}"
 			+ $" 码等级={record.ScanCodeLevel ?? "--"}"
 			+ $" 总结果={Tha26003.ResultText(record.OverallResult)} 落库={(stored ? "OK" : "失败")}"
 			// 上传来时本件读码上下文还是空的（PLC 采集触发早于读码触发）→ 现场一眼看出“扫码/等级/产品码为何是 --”
@@ -1226,8 +1308,11 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 	/// <param name="Kind">站别。</param>
 	/// <param name="Segments">上传站数据区分段（其它站为 null）。</param>
 	/// <param name="PlcCode">读码站：触发时刻从 <c>%MW10580</c> 读回的前站镭码（未读取/未接线为 null）。</param>
+	/// <param name="PlcCavity">打码站：触发时刻从 <c>%MW10800</c> 读回的 PLC 穴号（码规则无穴号段时为 null）。</param>
+	/// <param name="CavityError">打码站：触发时读取/校验穴号失败的原因（成功后为 null，由作业线程落流水并告警）。</param>
 	/// <param name="EnqueuedTicks">入队时刻（<see cref="Environment.TickCount64"/>），用于量"排队等了多久"。</param>
-	private sealed record StationJob(StationKind Kind, byte[]?[]? Segments, string? PlcCode = null, long EnqueuedTicks = 0);
+	private sealed record StationJob(StationKind Kind, byte[]?[]? Segments, string? PlcCode = null,
+		string? PlcCavity = null, string? CavityError = null, long EnqueuedTicks = 0);
 
 }
 

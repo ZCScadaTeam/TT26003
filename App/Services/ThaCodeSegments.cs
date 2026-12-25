@@ -32,11 +32,22 @@ public static class CodeSegmentModes
 	public const string Fixed = "Fixed";
 	public const string Time = "Time";
 	public const string Serial = "Serial";
+	/// <summary>PLC 打码穴号：打码触发时读 %MW10800，不在配置里保存固定值。</summary>
+	public const string Cavity = "Cavity";
 
-	public static readonly string[] All = { Fixed, Time, Serial };
+	public static readonly string[] All = { Fixed, Time, Serial, Cavity };
 
-	/// <summary>配置页下拉项（带中文说明）。</summary>
-	public static readonly string[] AllWithHint = { "Fixed（固定值）", "Time（时间格式）", "Serial（产品批次号/当天流水）" };
+	/// <summary>配置页下拉项（带中文说明）：Cavity 只用于已有穴号段的显示，普通段不可选择。</summary>
+	public static readonly string[] AllWithHint =
+	{
+		"Fixed（固定值）",
+		"Time（时间格式）",
+		"Serial（产品批次号/当天流水）",
+		"Cavity（PLC 穴号 %MW10800）",
+	};
+
+	/// <summary>普通码段可选的取值方式（穴号段由系统内置，不允许新建/改为 Cavity）。</summary>
+	public static readonly string[] InputWithHint = { AllWithHint[0], AllWithHint[1], AllWithHint[2] };
 
 	public static string Parse(string? display)
 		=> display switch
@@ -44,6 +55,7 @@ public static class CodeSegmentModes
 			null or "" => Fixed,
 			_ when display.StartsWith("Time", StringComparison.OrdinalIgnoreCase) => Time,
 			_ when display.StartsWith("Serial", StringComparison.OrdinalIgnoreCase) => Serial,
+			_ when display.StartsWith(Cavity, StringComparison.OrdinalIgnoreCase) => Cavity,
 			_ => Fixed,
 		};
 
@@ -52,6 +64,7 @@ public static class CodeSegmentModes
 		{
 			Time => AllWithHint[1],
 			Serial => AllWithHint[2],
+			Cavity => AllWithHint[3],
 			_ => AllWithHint[0],
 		};
 }
@@ -65,13 +78,31 @@ public static class ThaCodeAssembly
 	/// <summary>年内天序令牌（DDD / ddd，3 位 001-366）。</summary>
 	public const string DayOfYearToken = "DDD";
 
+	/// <summary>码规则中的穴号段名；旧配置没有 Cavity 模式时也按这个名字识别。</summary>
+	public const string CavitySegmentName = "穴号";
+
+	/// <summary>是否 PLC 穴号段（新配置用 Cavity 模式，兼容旧配置里名为「穴号」的 Fixed 段）。</summary>
+	public static bool IsCavitySegment(string? name, string? mode)
+		=> CodeSegmentModes.Parse(mode) == CodeSegmentModes.Cavity
+			|| string.Equals((name ?? "").Trim(), CavitySegmentName, StringComparison.Ordinal);
+
+	/// <summary>是否PLC 穴号段。</summary>
+	public static bool IsCavitySegment(CodeSegment? segment)
+		=> segment != null && IsCavitySegment(segment.Name, segment.Mode);
+
+	/// <summary>当前码规则是否包含穴号段（包含时才需要在打码触发时读 PLC）。</summary>
+	public static bool HasCavity(IEnumerable<CodeSegment>? segments)
+		=> segments != null && segments.Any(s => s != null && IsCavitySegment(s));
+
 	/// <summary>启用段拼装？（配置了至少一个有效段）</summary>
 	public static bool IsEnabled(AppConfig cfg) => cfg.CodeSegments is { Count: > 0 } list && Effective(list).Any();
 
-	/// <summary>有效段：长度 &gt; 0，且 Fixed/Time 必须有取值。</summary>
+	/// <summary>有效段：长度 &gt; 0，且 Fixed/Time 必须有取值；Serial/Cavity 由运行时提供。</summary>
 	public static IEnumerable<CodeSegment> Effective(IEnumerable<CodeSegment> segments)
 		=> segments.Where(s => s != null && s.Length > 0
-			&& (CodeSegmentModes.Parse(s.Mode) == CodeSegmentModes.Serial || !string.IsNullOrEmpty(s.Value)));
+			&& (CodeSegmentModes.Parse(s.Mode) == CodeSegmentModes.Serial
+				|| IsCavitySegment(s)
+				|| !string.IsNullOrEmpty(s.Value)));
 
 	/// <summary>码总长（= 各有效段定长之和）。未配置段时返回 0。</summary>
 	public static int TotalLength(IEnumerable<CodeSegment> segments)
@@ -79,23 +110,67 @@ public static class ThaCodeAssembly
 
 	/// <summary>
 	/// 按段拼出最终码。<paramref name="serial"/> 供 Serial 段（产品批次号）使用。
+	/// <paramref name="cavity"/> 供 Cavity 段 / 旧配置的「穴号」段使用，必须是打码触发时读到的 PLC 值；
+	/// 缺省时按空串补零，仅用于预览等非生产场景。
 	/// <paramref name="now"/> 是拼码用的时间戳：日期段跟生产日走时传
 	/// <see cref="ThaProductionDay.Stamp"/>（00:00-07:59 记前一天），否则直接传实际时间。
 	/// </summary>
-	public static string Build(IReadOnlyList<CodeSegment> segments, DateTime now, int serial)
+	public static string Build(IReadOnlyList<CodeSegment> segments, DateTime now, int serial, string? cavity = null)
 	{
 		var sb = new StringBuilder(32);
 		foreach (var seg in Effective(segments))
 		{
-			var raw = CodeSegmentModes.Parse(seg.Mode) switch
+			var mode = IsCavitySegment(seg) ? CodeSegmentModes.Cavity : CodeSegmentModes.Parse(seg.Mode);
+			var raw = mode switch
 			{
 				CodeSegmentModes.Time => FormatTime(now, seg.Value),
 				CodeSegmentModes.Serial => Math.Max(0, serial).ToString(CultureInfo.InvariantCulture),
+				CodeSegmentModes.Cavity => cavity ?? "",
 				_ => seg.Value ?? "",
 			};
 			sb.Append(Fix(raw, seg.Length));
 		}
 		return sb.ToString();
+	}
+
+	/// <summary>
+	/// 校验本次打码触发读到的 PLC 穴号：不包含穴号段时放行；包含时要求非空、纯数字、非 0 且不超段定长。
+	/// 返回 null = 通过，否则返回给日志/弹窗用的原因。
+	/// </summary>
+	public static string? ValidateCavity(IReadOnlyList<CodeSegment>? segments, string? cavity)
+	{
+		var cavitySegments = segments == null
+			? new List<CodeSegment>()
+			: segments.Where(s => s != null && IsCavitySegment(s)).ToList();
+		if (cavitySegments.Count == 0) return null;
+
+		var invalidLength = cavitySegments.FirstOrDefault(s => s.Length <= 0);
+		if (invalidLength != null)
+			return $"穴号段定长无效（{invalidLength.Length}），必须大于 0";
+
+		var text = (cavity ?? "").Trim();
+		if (text.Length == 0)
+			return $"未读取到 PLC 穴号（{Tha26003.MwText(Tha26003.MwMarkCavity)}）";
+		if (!text.All(char.IsAsciiDigit))
+			return $"PLC 穴号无效（{text}）";
+		if (text.All(c => c == '0'))
+			return $"PLC 穴号无效（{Tha26003.MwText(Tha26003.MwMarkCavity)}=0）";
+
+		var maxLength = cavitySegments.Min(s => s.Length);
+		if (text.Length > maxLength)
+			return $"PLC 穴号 {text} 超出段定长 {maxLength} 位";
+		return null;
+	}
+
+	/// <summary>
+	/// 取本次触发读到的穴号并按第一个穴号段的定长左补零（如 2 → 02），用于打码上下文和产品记录落库。
+	/// 码规则无穴号段 / 值为空时返回 null。
+	/// </summary>
+	public static string? FormatCavity(IReadOnlyList<CodeSegment>? segments, string? cavity)
+	{
+		if (segments == null || string.IsNullOrWhiteSpace(cavity)) return null;
+		var segment = Effective(segments).FirstOrDefault(IsCavitySegment);
+		return segment == null ? null : Fix(cavity.Trim(), segment.Length);
 	}
 
 	/// <summary>配置页示例（用当前时间 + 流水 1，日期段按生产日口径）。</summary>
@@ -105,7 +180,7 @@ public static class ThaCodeAssembly
 			? ""
 			: Build(segments,
 				dateFollowProductionDay ? ThaProductionDay.Stamp(DateTime.Now, resetHour) : DateTime.Now,
-				1);
+				1, "01");
 
 	/// <summary>
 	/// 当前生效的打标码结构（一行说清「到底按哪套分段跑」—— 启动日志用）：
@@ -126,6 +201,8 @@ public static class ThaCodeAssembly
 		sb.Append(string.Join("+", list.Select(s => $"{s.Name}({s.Length})")));
 		sb.Append($"；批次号 {ThaProductionDay.Normalize(cfg.SerialResetHour):00}:00 清零");
 		sb.Append(cfg.DateFollowProductionDay ? "；日期按生产日" : "；日期按自然日");
+		if (HasCavity(cfg.CodeSegments))
+			sb.Append($"；穴号在打码触发时读 {Tha26003.MwText(Tha26003.MwMarkCavity)}");
 
 		var sample = Preview(list, cfg.SerialResetHour, cfg.DateFollowProductionDay);
 		if (sample.Length > 0)

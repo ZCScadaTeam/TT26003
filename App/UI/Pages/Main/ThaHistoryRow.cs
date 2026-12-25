@@ -24,6 +24,9 @@ public partial class ThaHistoryRow
 	/// <summary>镭码内容（本件下发给打标机的打标原文）。</summary>
 	public partial string MarkContent { get; set; } = "";
 
+	/// <summary>穴号（打码触发时从 PLC %MW10800 读到的值；未打码 / 旧记录显示 --）。</summary>
+	public partial string CavityNo { get; set; } = "--";
+
 	/// <summary>码等级（从扫码内容拆出，如 A；未扫码 / 无等级显示 --）。</summary>
 	public partial string CodeLevel { get; set; } = "--";
 
@@ -327,6 +330,7 @@ public partial class ThaHistoryRow
 			Time = r.CreateTime.ToString("yyyy-MM-dd HH:mm:ss"),
 			ProductCode = r.ProductCode ?? "",
 			MarkContent = r.MarkContent ?? "",
+			CavityNo = string.IsNullOrWhiteSpace(r.CavityNo) ? "--" : r.CavityNo!,
 			CodeLevel = string.IsNullOrWhiteSpace(r.ScanCodeLevel) ? "--" : r.ScanCodeLevel!,
 			Overall = Tha26003.ResultText(r.OverallResult),
 			Scan = Tha26003.ResultText(r.ScanResult),

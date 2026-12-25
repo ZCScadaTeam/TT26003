@@ -1,4 +1,4 @@
-﻿<UiView xmlns="https://github.com/avaloniaui"
+<UiView xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
         xmlns:pages="clr-namespace:AppZC.UI.Pages"
@@ -164,6 +164,7 @@
                                                 <DataGridTextColumn Header="采集时间" Binding="{Binding Time}" Width="Auto" />
                                                 <DataGridTextColumn Header="产品码" Binding="{Binding ProductCode}" Width="Auto" />
                                                 <DataGridTextColumn Header="镭码内容" Binding="{Binding MarkContent}" Width="Auto" />
+                                                <DataGridTextColumn Header="穴号" Binding="{Binding CavityNo}" Width="Auto" />
                                                 <DataGridTextColumn Header="码等级" Binding="{Binding CodeLevel}" Width="Auto" />
                                                 <DataGridTextColumn Header="总结果" Binding="{Binding Overall}" Width="Auto" />
                                                 <DataGridTextColumn Header="扫码结果" Binding="{Binding Scan}" Width="Auto" />
@@ -178,14 +179,15 @@
                                                 <DataGridTextColumn Header="上针高 Pin5(mm)" Binding="{Binding Top5}" Width="Auto" />
                                                 <DataGridTextColumn Header="上针高 Pin6(mm)" Binding="{Binding Top6}" Width="Auto" />
                                                 <DataGridTextColumn Header="上针高 Pin7(mm)" Binding="{Binding Top7}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin8(mm)" Binding="{Binding Top8}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin9(mm)" Binding="{Binding Top9}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin10(mm)" Binding="{Binding Top10}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin11(mm)" Binding="{Binding Top11}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin12(mm)" Binding="{Binding Top12}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin13(mm)" Binding="{Binding Top13}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin14(mm)" Binding="{Binding Top14}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin15(mm)" Binding="{Binding Top15}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin8(mm)" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin9(mm)" Binding="{Binding Top8}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin10(mm)" Binding="{Binding Top9}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin11(mm)" Binding="{Binding Top10}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin12(mm)" Binding="{Binding Top11}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin13(mm)" Binding="{Binding Top12}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin14(mm)" Binding="{Binding Top13}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin15(mm)" Binding="{Binding Top14}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin16(mm)" Binding="{Binding Top15}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin1(mm)" Binding="{Binding Bottom1}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin2(mm)" Binding="{Binding Bottom2}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin3(mm)" Binding="{Binding Bottom3}" Width="Auto" />
@@ -193,14 +195,15 @@
                                                 <DataGridTextColumn Header="下针高 Pin5(mm)" Binding="{Binding Bottom5}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin6(mm)" Binding="{Binding Bottom6}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin7(mm)" Binding="{Binding Bottom7}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin8(mm)" Binding="{Binding Bottom8}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin9(mm)" Binding="{Binding Bottom9}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin10(mm)" Binding="{Binding Bottom10}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin11(mm)" Binding="{Binding Bottom11}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin12(mm)" Binding="{Binding Bottom12}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin13(mm)" Binding="{Binding Bottom13}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin14(mm)" Binding="{Binding Bottom14}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin15(mm)" Binding="{Binding Bottom15}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin8(mm)" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin9(mm)" Binding="{Binding Bottom8}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin10(mm)" Binding="{Binding Bottom9}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin11(mm)" Binding="{Binding Bottom10}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin12(mm)" Binding="{Binding Bottom11}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin13(mm)" Binding="{Binding Bottom12}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin14(mm)" Binding="{Binding Bottom13}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin15(mm)" Binding="{Binding Bottom14}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin16(mm)" Binding="{Binding Bottom15}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN1_X" Binding="{Binding TopPosX1}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN2_X" Binding="{Binding TopPosX2}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN3_X" Binding="{Binding TopPosX3}" Width="Auto" />
@@ -208,14 +211,15 @@
                                                 <DataGridTextColumn Header="上位置度 PIN5_X" Binding="{Binding TopPosX5}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN6_X" Binding="{Binding TopPosX6}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN7_X" Binding="{Binding TopPosX7}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN8_X" Binding="{Binding TopPosX8}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN9_X" Binding="{Binding TopPosX9}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN10_X" Binding="{Binding TopPosX10}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN11_X" Binding="{Binding TopPosX11}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN12_X" Binding="{Binding TopPosX12}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN13_X" Binding="{Binding TopPosX13}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN14_X" Binding="{Binding TopPosX14}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN15_X" Binding="{Binding TopPosX15}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN8_X" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN9_X" Binding="{Binding TopPosX8}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN10_X" Binding="{Binding TopPosX9}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN11_X" Binding="{Binding TopPosX10}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN12_X" Binding="{Binding TopPosX11}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN13_X" Binding="{Binding TopPosX12}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN14_X" Binding="{Binding TopPosX13}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN15_X" Binding="{Binding TopPosX14}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN16_X" Binding="{Binding TopPosX15}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN1_Y" Binding="{Binding TopPosY1}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN2_Y" Binding="{Binding TopPosY2}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN3_Y" Binding="{Binding TopPosY3}" Width="Auto" />
@@ -223,14 +227,15 @@
                                                 <DataGridTextColumn Header="上位置度 PIN5_Y" Binding="{Binding TopPosY5}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN6_Y" Binding="{Binding TopPosY6}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN7_Y" Binding="{Binding TopPosY7}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN8_Y" Binding="{Binding TopPosY8}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN9_Y" Binding="{Binding TopPosY9}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN10_Y" Binding="{Binding TopPosY10}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN11_Y" Binding="{Binding TopPosY11}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN12_Y" Binding="{Binding TopPosY12}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN13_Y" Binding="{Binding TopPosY13}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN14_Y" Binding="{Binding TopPosY14}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN15_Y" Binding="{Binding TopPosY15}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN8_Y" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN9_Y" Binding="{Binding TopPosY8}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN10_Y" Binding="{Binding TopPosY9}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN11_Y" Binding="{Binding TopPosY10}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN12_Y" Binding="{Binding TopPosY11}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN13_Y" Binding="{Binding TopPosY12}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN14_Y" Binding="{Binding TopPosY13}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN15_Y" Binding="{Binding TopPosY14}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN16_Y" Binding="{Binding TopPosY15}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN1_X" Binding="{Binding BottomPosX1}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN2_X" Binding="{Binding BottomPosX2}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN3_X" Binding="{Binding BottomPosX3}" Width="Auto" />
@@ -238,14 +243,15 @@
                                                 <DataGridTextColumn Header="下位置度 PIN5_X" Binding="{Binding BottomPosX5}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN6_X" Binding="{Binding BottomPosX6}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN7_X" Binding="{Binding BottomPosX7}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN8_X" Binding="{Binding BottomPosX8}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN9_X" Binding="{Binding BottomPosX9}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN10_X" Binding="{Binding BottomPosX10}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN11_X" Binding="{Binding BottomPosX11}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN12_X" Binding="{Binding BottomPosX12}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN13_X" Binding="{Binding BottomPosX13}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN14_X" Binding="{Binding BottomPosX14}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN15_X" Binding="{Binding BottomPosX15}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN8_X" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN9_X" Binding="{Binding BottomPosX8}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN10_X" Binding="{Binding BottomPosX9}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN11_X" Binding="{Binding BottomPosX10}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN12_X" Binding="{Binding BottomPosX11}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN13_X" Binding="{Binding BottomPosX12}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN14_X" Binding="{Binding BottomPosX13}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN15_X" Binding="{Binding BottomPosX14}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN16_X" Binding="{Binding BottomPosX15}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN1_Y" Binding="{Binding BottomPosY1}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN2_Y" Binding="{Binding BottomPosY2}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN3_Y" Binding="{Binding BottomPosY3}" Width="Auto" />
@@ -253,14 +259,15 @@
                                                 <DataGridTextColumn Header="下位置度 PIN5_Y" Binding="{Binding BottomPosY5}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN6_Y" Binding="{Binding BottomPosY6}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN7_Y" Binding="{Binding BottomPosY7}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN8_Y" Binding="{Binding BottomPosY8}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN9_Y" Binding="{Binding BottomPosY9}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN10_Y" Binding="{Binding BottomPosY10}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN11_Y" Binding="{Binding BottomPosY11}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN12_Y" Binding="{Binding BottomPosY12}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN13_Y" Binding="{Binding BottomPosY13}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN14_Y" Binding="{Binding BottomPosY14}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN15_Y" Binding="{Binding BottomPosY15}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN8_Y" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN9_Y" Binding="{Binding BottomPosY8}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN10_Y" Binding="{Binding BottomPosY9}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN11_Y" Binding="{Binding BottomPosY10}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN12_Y" Binding="{Binding BottomPosY11}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN13_Y" Binding="{Binding BottomPosY12}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN14_Y" Binding="{Binding BottomPosY13}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN15_Y" Binding="{Binding BottomPosY14}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN16_Y" Binding="{Binding BottomPosY15}" Width="Auto" />
                     </DataGrid.Columns>
                 </DataGrid>
             </LinearPanel>
@@ -294,6 +301,7 @@
                                                 <DataGridTextColumn Header="采集时间" Binding="{Binding Time}" Width="Auto" />
                                                 <DataGridTextColumn Header="产品码" Binding="{Binding ProductCode}" Width="Auto" />
                                                 <DataGridTextColumn Header="镭码内容" Binding="{Binding MarkContent}" Width="Auto" />
+                                                <DataGridTextColumn Header="穴号" Binding="{Binding CavityNo}" Width="Auto" />
                                                 <DataGridTextColumn Header="码等级" Binding="{Binding CodeLevel}" Width="Auto" />
                                                 <DataGridTextColumn Header="总结果" Binding="{Binding Overall}" Width="Auto" />
                                                 <DataGridTextColumn Header="扫码结果" Binding="{Binding Scan}" Width="Auto" />
@@ -308,14 +316,15 @@
                                                 <DataGridTextColumn Header="上针高 Pin5(mm)" Binding="{Binding Top5}" Width="Auto" />
                                                 <DataGridTextColumn Header="上针高 Pin6(mm)" Binding="{Binding Top6}" Width="Auto" />
                                                 <DataGridTextColumn Header="上针高 Pin7(mm)" Binding="{Binding Top7}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin8(mm)" Binding="{Binding Top8}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin9(mm)" Binding="{Binding Top9}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin10(mm)" Binding="{Binding Top10}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin11(mm)" Binding="{Binding Top11}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin12(mm)" Binding="{Binding Top12}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin13(mm)" Binding="{Binding Top13}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin14(mm)" Binding="{Binding Top14}" Width="Auto" />
-                                                <DataGridTextColumn Header="上针高 Pin15(mm)" Binding="{Binding Top15}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin8(mm)" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin9(mm)" Binding="{Binding Top8}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin10(mm)" Binding="{Binding Top9}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin11(mm)" Binding="{Binding Top10}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin12(mm)" Binding="{Binding Top11}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin13(mm)" Binding="{Binding Top12}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin14(mm)" Binding="{Binding Top13}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin15(mm)" Binding="{Binding Top14}" Width="Auto" />
+                                                <DataGridTextColumn Header="上针高 Pin16(mm)" Binding="{Binding Top15}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin1(mm)" Binding="{Binding Bottom1}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin2(mm)" Binding="{Binding Bottom2}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin3(mm)" Binding="{Binding Bottom3}" Width="Auto" />
@@ -323,14 +332,15 @@
                                                 <DataGridTextColumn Header="下针高 Pin5(mm)" Binding="{Binding Bottom5}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin6(mm)" Binding="{Binding Bottom6}" Width="Auto" />
                                                 <DataGridTextColumn Header="下针高 Pin7(mm)" Binding="{Binding Bottom7}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin8(mm)" Binding="{Binding Bottom8}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin9(mm)" Binding="{Binding Bottom9}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin10(mm)" Binding="{Binding Bottom10}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin11(mm)" Binding="{Binding Bottom11}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin12(mm)" Binding="{Binding Bottom12}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin13(mm)" Binding="{Binding Bottom13}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin14(mm)" Binding="{Binding Bottom14}" Width="Auto" />
-                                                <DataGridTextColumn Header="下针高 Pin15(mm)" Binding="{Binding Bottom15}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin8(mm)" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin9(mm)" Binding="{Binding Bottom8}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin10(mm)" Binding="{Binding Bottom9}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin11(mm)" Binding="{Binding Bottom10}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin12(mm)" Binding="{Binding Bottom11}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin13(mm)" Binding="{Binding Bottom12}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin14(mm)" Binding="{Binding Bottom13}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin15(mm)" Binding="{Binding Bottom14}" Width="Auto" />
+                                                <DataGridTextColumn Header="下针高 Pin16(mm)" Binding="{Binding Bottom15}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN1_X" Binding="{Binding TopPosX1}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN2_X" Binding="{Binding TopPosX2}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN3_X" Binding="{Binding TopPosX3}" Width="Auto" />
@@ -338,14 +348,15 @@
                                                 <DataGridTextColumn Header="上位置度 PIN5_X" Binding="{Binding TopPosX5}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN6_X" Binding="{Binding TopPosX6}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN7_X" Binding="{Binding TopPosX7}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN8_X" Binding="{Binding TopPosX8}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN9_X" Binding="{Binding TopPosX9}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN10_X" Binding="{Binding TopPosX10}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN11_X" Binding="{Binding TopPosX11}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN12_X" Binding="{Binding TopPosX12}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN13_X" Binding="{Binding TopPosX13}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN14_X" Binding="{Binding TopPosX14}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN15_X" Binding="{Binding TopPosX15}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN8_X" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN9_X" Binding="{Binding TopPosX8}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN10_X" Binding="{Binding TopPosX9}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN11_X" Binding="{Binding TopPosX10}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN12_X" Binding="{Binding TopPosX11}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN13_X" Binding="{Binding TopPosX12}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN14_X" Binding="{Binding TopPosX13}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN15_X" Binding="{Binding TopPosX14}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN16_X" Binding="{Binding TopPosX15}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN1_Y" Binding="{Binding TopPosY1}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN2_Y" Binding="{Binding TopPosY2}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN3_Y" Binding="{Binding TopPosY3}" Width="Auto" />
@@ -353,14 +364,15 @@
                                                 <DataGridTextColumn Header="上位置度 PIN5_Y" Binding="{Binding TopPosY5}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN6_Y" Binding="{Binding TopPosY6}" Width="Auto" />
                                                 <DataGridTextColumn Header="上位置度 PIN7_Y" Binding="{Binding TopPosY7}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN8_Y" Binding="{Binding TopPosY8}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN9_Y" Binding="{Binding TopPosY9}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN10_Y" Binding="{Binding TopPosY10}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN11_Y" Binding="{Binding TopPosY11}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN12_Y" Binding="{Binding TopPosY12}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN13_Y" Binding="{Binding TopPosY13}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN14_Y" Binding="{Binding TopPosY14}" Width="Auto" />
-                                                <DataGridTextColumn Header="上位置度 PIN15_Y" Binding="{Binding TopPosY15}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN8_Y" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN9_Y" Binding="{Binding TopPosY8}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN10_Y" Binding="{Binding TopPosY9}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN11_Y" Binding="{Binding TopPosY10}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN12_Y" Binding="{Binding TopPosY11}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN13_Y" Binding="{Binding TopPosY12}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN14_Y" Binding="{Binding TopPosY13}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN15_Y" Binding="{Binding TopPosY14}" Width="Auto" />
+                                                <DataGridTextColumn Header="上位置度 PIN16_Y" Binding="{Binding TopPosY15}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN1_X" Binding="{Binding BottomPosX1}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN2_X" Binding="{Binding BottomPosX2}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN3_X" Binding="{Binding BottomPosX3}" Width="Auto" />
@@ -368,14 +380,15 @@
                                                 <DataGridTextColumn Header="下位置度 PIN5_X" Binding="{Binding BottomPosX5}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN6_X" Binding="{Binding BottomPosX6}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN7_X" Binding="{Binding BottomPosX7}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN8_X" Binding="{Binding BottomPosX8}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN9_X" Binding="{Binding BottomPosX9}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN10_X" Binding="{Binding BottomPosX10}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN11_X" Binding="{Binding BottomPosX11}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN12_X" Binding="{Binding BottomPosX12}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN13_X" Binding="{Binding BottomPosX13}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN14_X" Binding="{Binding BottomPosX14}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN15_X" Binding="{Binding BottomPosX15}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN8_X" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN9_X" Binding="{Binding BottomPosX8}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN10_X" Binding="{Binding BottomPosX9}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN11_X" Binding="{Binding BottomPosX10}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN12_X" Binding="{Binding BottomPosX11}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN13_X" Binding="{Binding BottomPosX12}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN14_X" Binding="{Binding BottomPosX13}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN15_X" Binding="{Binding BottomPosX14}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN16_X" Binding="{Binding BottomPosX15}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN1_Y" Binding="{Binding BottomPosY1}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN2_Y" Binding="{Binding BottomPosY2}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN3_Y" Binding="{Binding BottomPosY3}" Width="Auto" />
@@ -383,14 +396,15 @@
                                                 <DataGridTextColumn Header="下位置度 PIN5_Y" Binding="{Binding BottomPosY5}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN6_Y" Binding="{Binding BottomPosY6}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN7_Y" Binding="{Binding BottomPosY7}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN8_Y" Binding="{Binding BottomPosY8}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN9_Y" Binding="{Binding BottomPosY9}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN10_Y" Binding="{Binding BottomPosY10}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN11_Y" Binding="{Binding BottomPosY11}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN12_Y" Binding="{Binding BottomPosY12}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN13_Y" Binding="{Binding BottomPosY13}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN14_Y" Binding="{Binding BottomPosY14}" Width="Auto" />
-                                                <DataGridTextColumn Header="下位置度 PIN15_Y" Binding="{Binding BottomPosY15}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN8_Y" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN9_Y" Binding="{Binding BottomPosY8}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN10_Y" Binding="{Binding BottomPosY9}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN11_Y" Binding="{Binding BottomPosY10}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN12_Y" Binding="{Binding BottomPosY11}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN13_Y" Binding="{Binding BottomPosY12}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN14_Y" Binding="{Binding BottomPosY13}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN15_Y" Binding="{Binding BottomPosY14}" Width="Auto" />
+                                                <DataGridTextColumn Header="下位置度 PIN16_Y" Binding="{Binding BottomPosY15}" Width="Auto" />
                     </DataGrid.Columns>
                 </DataGrid>
             </LinearPanel>

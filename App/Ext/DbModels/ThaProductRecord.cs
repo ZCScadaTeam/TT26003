@@ -35,6 +35,13 @@ public class ThaProductRecord
 	[SugarColumn(ColumnDescription = "镭码内容（打标原文）", Length = 64, IsNullable = true)]
 	public string? MarkContent { get; set; }
 
+	/// <summary>
+	/// 穴号：本件打码触发时从 PLC %MW10800 读到的值（按码规则穴号段定长左补零，如 02）。
+	/// 未打码 / 码规则无穴号段 / 旧记录未采集时为 null。
+	/// </summary>
+	[SugarColumn(ColumnDescription = "穴号（PLC %MW10800）", Length = 16, IsNullable = true)]
+	public string? CavityNo { get; set; }
+
 	// ===== 落库结果（nullable：未采集时为 null）=====
 
 	/// <summary>上传（采集）结果码：1=落库 OK 2=落库失败。</summary>

@@ -36,7 +36,7 @@
   "LaserMockDelayMs": 200,
 
   // ===== 码规则（分段拼装 / 纯时间码）=====
-  // 产品码分段（按顺序拼接）：Mode = Fixed 固定值 / Time 时间格式 / Serial 产品批次号
+  // 产品码分段（按顺序拼接）：Mode = Fixed 固定值 / Time 时间格式 / Serial 产品批次号 / Cavity PLC 穴号（打码触发读 %MW10800）
   "CodeSegments": [
     { "Name": "供应商编码", "Mode": "Fixed", "Value": "2", "Length": 1 },
     { "Name": "生产日期/天", "Mode": "Time", "Value": "DDD", "Length": 3 },
@@ -45,7 +45,7 @@
     { "Name": "海拉零件号", "Mode": "Fixed", "Value": "02", "Length": 2 },
     { "Name": "图纸版本", "Mode": "Fixed", "Value": "08", "Length": 2 },
     { "Name": "产品批次号", "Mode": "Serial", "Value": "", "Length": 5 },
-    { "Name": "穴号", "Mode": "Fixed", "Value": "01", "Length": 2 },
+    { "Name": "穴号", "Mode": "Cavity", "Value": "", "Length": 2 },
     { "Name": "原材料编号", "Mode": "Fixed", "Value": "1", "Length": 1 }
   ],
   "CodeDateFormat": "yyMMddHHmmss",
