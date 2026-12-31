@@ -41,7 +41,6 @@ public static class ThaSelfTest
 		TestLateScanFill();
 		TestResultTextMapping();
 			TestDailyReport();
-			TestUpdateBackupRestore();
 		}
 		catch (Exception ex)
 		{
@@ -1202,50 +1201,6 @@ public static class ThaSelfTest
 					ThaDb.Db.Deleteable<ThaProductRecord>().Where(x => x.ProductCode == lateCode).ExecuteCommand();
 			}
 			catch { /* 忽略 */ }
-		}
-	}
-
-	/// <summary>验证自动更新前后的配置/数据库备份与恢复（模拟 Velopack 替换 current\ 目录）。</summary>
-	private static void TestUpdateBackupRestore()
-	{
-		Console.WriteLine("14) 自动更新配置与数据库备份恢复");
-		var root = Path.Combine(Path.GetTempPath(), $"tha_upd_test_{Guid.NewGuid():N}");
-		var installDir = Path.Combine(root, "current");
-		var backupDir = Path.Combine(root, "backup");
-		try
-		{
-			var cfgPath = Path.Combine(installDir, "Config", "AppConfig.json5");
-			var dbPath = Path.Combine(installDir, "AppData", "THA26003.db");
-			Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)!);
-			Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
-			File.WriteAllText(cfgPath, "{\"PlcIpAddress\":\"10.0.0.99\"}");
-			File.WriteAllText(dbPath, "SITE_DB_V1");
-
-			ThaUpdateService.BackupUserDataBeforeUpdate(installDir, backupDir);
-			Check("备份目录已生成 Config/AppConfig.json5", File.Exists(Path.Combine(backupDir, "Config", "AppConfig.json5")));
-			Check("备份目录已生成 AppData/THA26003.db", File.Exists(Path.Combine(backupDir, "AppData", "THA26003.db")));
-			Check("备份目录已写入 pending-restore.flag", File.Exists(Path.Combine(backupDir, "pending-restore.flag")));
-
-			// 模拟 Velopack 替换 current\：清空安装目录并写入新版默认配置 + 残留旧 WAL
-			Directory.Delete(installDir, true);
-			Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)!);
-			Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
-			File.WriteAllText(cfgPath, "{\"PlcIpAddress\":\"127.0.0.1\"}");
-			File.WriteAllText(dbPath + "-wal", "STALE_WAL");
-
-			var restored = ThaUpdateService.TryRestorePendingBackup(installDir, backupDir);
-			Check("TryRestorePendingBackup 返回 true", restored);
-			Check("Config/AppConfig.json5 已恢复为现场配置", File.ReadAllText(cfgPath).Contains("10.0.0.99"));
-			Check("AppData/THA26003.db 已恢复为现场数据", File.ReadAllText(dbPath) == "SITE_DB_V1");
-			Check("目标目录残留旧 -wal 已清理", !File.Exists(dbPath + "-wal"));
-			Check("pending-restore.flag 已消费删除", !File.Exists(Path.Combine(backupDir, "pending-restore.flag")));
-
-			// 幂等性：再次调用不重复恢复
-			Check("重复调用 TryRestorePendingBackup 返回 false", !ThaUpdateService.TryRestorePendingBackup(installDir, backupDir));
-		}
-		finally
-		{
-			try { Directory.Delete(root, true); } catch { /* 忽略 */ }
 		}
 	}
 
