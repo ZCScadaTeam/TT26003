@@ -39,6 +39,7 @@ public static class ThaSelfTest
 		TestScanJudge();
 		TestScanGradeRule();
 		TestLateScanFill();
+		TestScanNgLatestOverall();
 		TestResultTextMapping();
 			TestDailyReport();
 		}
@@ -896,6 +897,52 @@ public static class ThaSelfTest
 		var late = ThaCodeStore.TryFillLateScan(code, 1, code + ":A", "A", null, 60);
 		Check("超过回填窗口 → 不回填（保持重码判定）",
 			!late.Filled && late.Reason!.Contains("超过补读窗口"), late.Reason);
+	}
+
+	// ---------- 8e. 扫码 NG 回写最新记录总结果 ----------
+
+	private static void TestScanNgLatestOverall()
+	{
+		Console.WriteLine("[8e] 扫码 NG 回写最新记录总结果");
+		if (!ThaDb.IsInitialized)
+		{
+			Check("数据库已初始化", false, "跳过");
+			return;
+		}
+
+		var code = "9905" + DateTime.Now.ToString("HHmmss") + "01";
+		_testCodes.Add(code);
+		var rec = new ThaProductRecord
+		{
+			ProductCode = code,
+			OverallResult = 1,
+			WithstandResult = 1,
+			PinHeightResult = 1,
+			PositionResult = 1,
+			ScanResult = null,
+			UploadResult = (int)UploadResultCode.Ok,
+		};
+		Check("构造扫码 NG 回写测试记录已落库", ThaDb.InsertProductRecord(rec));
+
+		var fill = ThaCodeStore.MarkLatestOverallNg(60);
+		Check("扫码 NG → 最新记录总结果置 NG(2)",
+			fill.Filled && fill.Record?.Id == rec.Id && fill.NewOverall == 2 && fill.Record?.OverallResult == 2,
+			$"filled={fill.Filled} id={fill.Record?.Id} overall={fill.NewOverall} reason={fill.Reason}");
+
+		var row = ThaDb.Db.Queryable<ThaProductRecord>().InSingle(rec.Id);
+		Check("已写库：总结果=NG(2)，扫码字段保持为空",
+			row != null && row.OverallResult == 2 && row.ScanResult == null && row.ScanCodeLevel == null,
+			$"{row?.OverallResult}/{row?.ScanResult?.ToString() ?? "null"}/{row?.ScanCodeLevel ?? "null"}");
+
+		Check("窗口=0（关闭）→ 不回写", !ThaCodeStore.MarkLatestOverallNg(0).Filled);
+
+		ThaDb.Db.Updateable<ThaProductRecord>()
+			.SetColumns(x => new ThaProductRecord { OverallResult = 1, ScanResult = 1 })
+			.Where(x => x.Id == rec.Id)
+			.ExecuteCommand();
+		var skip = ThaCodeStore.MarkLatestOverallNg(60);
+		Check("最新记录已有扫码结果 → 不回写",
+			!skip.Filled && skip.Reason == "最新记录已有扫码结果", skip.Reason);
 	}
 
 	// ---------- 9. 结果码映射 ----------

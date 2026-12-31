@@ -1049,6 +1049,27 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		// 对外口径：PLC 只认 1=OK / 2=NG（未扫到、错码、重码、枪异常全部 2）
 		var plcCodeResult = Tha26003.ScanPlcCode(result);
 
+		// 扫码 NG：把最新一条（尚未有扫码结果的）记录的总结果置为 NG（仅改总结果与更新时间，不写扫码字段）
+		if (plcCodeResult != 1)
+		{
+			var ngFill = ThaCodeStore.MarkLatestOverallNg(cfg.LateScanFillSeconds);
+			if (ngFill.Filled && ngFill.Record != null)
+			{
+				if (ngFill.OldOverall != 2)
+				{
+					if (ngFill.OldOverall == 1) TotalOk = Math.Max(0, TotalOk - 1);
+					TotalNg++;
+				}
+				OnProductRecordUpdated?.Invoke(ngFill.Record);
+				LogMgr.Instance.Info($"[THA-SCAN] 扫码 NG 回写最新记录：记录={ngFill.Record.Id}"
+					+ $" 总结果 {Tha26003.ResultText(ngFill.OldOverall)}→NG");
+			}
+			else if (!string.IsNullOrEmpty(ngFill.Reason))
+			{
+				LogMgr.Instance.Debug($"[THA-SCAN] 扫码 NG 未回写最新记录：{ngFill.Reason}");
+			}
+		}
+
 		// 读码站上下文（上传站消费 + 主页卡片显示）：结果、时间、归一化码、码等级、枪原文
 		Volatile.Write(ref _scanCtx, new ScanCtx(
 			plcCodeResult,

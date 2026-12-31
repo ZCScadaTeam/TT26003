@@ -247,6 +247,55 @@ public static class ThaCodeStore
 		}
 	}
 
+	/// <summary>
+	/// 读码 NG 时：把最新一条（且尚未有扫码结果）的产品记录的总结果置为 NG(2)。
+	/// 只改总结果与更新时间，扫码结果/码等级/产品码等保持原样（界面显示 --）。
+	/// 最新记录已有扫码结果（如扫码先于上传的时序）或超出窗口/已关闭窗口 → 不改。
+	/// </summary>
+	public static LateScanFillResult MarkLatestOverallNg(int windowSeconds)
+	{
+		var none = new LateScanFillResult(false, null, null, null, null);
+		if (!ThaDb.IsInitialized) return none with { Reason = "数据库未初始化" };
+		if (windowSeconds <= 0) return none with { Reason = "读码回填已关闭(LateScanFillSeconds=0)" };
+
+		lock (Gate)
+		{
+			try
+			{
+				var rec = ThaDb.Db.Queryable<ThaProductRecord>().OrderByDescending(x => x.Id).First();
+				if (rec == null) return none with { Reason = "无产品记录" };
+
+				var age = (DateTime.Now - rec.CreateTime).TotalSeconds;
+				if (age > windowSeconds)
+					return none with { Reason = $"超过回填窗口({age:F0}s>{windowSeconds}s)" };
+
+				// 最新记录已有扫码结果（扫码先于上传的时序，或已回填过）→ 不改
+				if (rec.ScanResult != null)
+					return none with { Reason = "最新记录已有扫码结果" };
+
+				var oldOverall = rec.OverallResult;
+				rec.OverallResult = 2;
+				rec.UpdateTime = DateTime.Now;
+
+				ThaDb.Db.Updateable<ThaProductRecord>()
+					.SetColumns(x => new ThaProductRecord
+					{
+						OverallResult = 2,
+						UpdateTime = rec.UpdateTime,
+					})
+					.Where(x => x.Id == rec.Id)
+					.ExecuteCommand();
+
+				return new LateScanFillResult(true, oldOverall, 2, rec, null);
+			}
+			catch (Exception ex)
+			{
+				LogMgr.Instance.Error($"[THA-CODE] 读码 NG 写最新记录总结果失败: {ex.Message}", ex);
+				return none with { Reason = $"回填异常：{ex.Message}" };
+			}
+		}
+	}
+
 	/// <summary>登记读码通过（状态 = 已读码）。</summary>
 	public static void MarkScanned(string code, DateTime scanTime, int retestCount)
 	{
