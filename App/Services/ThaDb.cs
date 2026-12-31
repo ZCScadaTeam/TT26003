@@ -63,6 +63,7 @@ public static class ThaDb
 
 		// CodeFirst 建表（幂等，已存在则补列）
 		Db.CodeFirst.InitTables<ThaProductRecord>();
+		Db.CodeFirst.InitTables<ThaPinHeightRecord>();
 		Db.CodeFirst.InitTables<ThaCodeIndexRow>();
 		Db.CodeFirst.InitTables<ThaMarkLog>();
 		Db.CodeFirst.InitTables<ThaScanLog>();
@@ -72,6 +73,8 @@ public static class ThaDb
 			"CREATE INDEX IF NOT EXISTS idx_tha_create_result ON ThaProductRecord (CreateTime, OverallResult);");
 		Db.Ado.ExecuteCommand(
 			"CREATE INDEX IF NOT EXISTS idx_tha_create_id ON ThaProductRecord (CreateTime, Id);");
+		Db.Ado.ExecuteCommand(
+			"CREATE INDEX IF NOT EXISTS idx_tha_pinheight_create_time ON ThaPinHeightRecord (CreateTime);");
 
 		Db.Ado.ExecuteCommand("PRAGMA optimize;");
 
@@ -243,5 +246,58 @@ public static class ThaDb
 			LogMgr.Instance.Error($"[THA-DB] 查询最近记录失败: {ex.Message}", ex);
 			return new List<ThaProductRecord>();
 		}
+	}
+
+	/// <summary>
+	/// 针高数据采集落库：一条采集一次记录（INSERT）。
+	/// 与产品记录独立：只写 ThaPinHeightRecord 表，不动码索引 / 产品记录。
+	/// **用独立客户端**：本方法跑在针高采集作业线程，与打码/读码/上传作业线程并发，
+	/// 共用 <see cref="Db"/>（SqlSugarScope）会撞上「连接被并发 Close → sqlite3_stmt 已释放」。
+	/// </summary>
+	public static bool InsertPinHeightRecord(ThaPinHeightRecord record)
+	{
+		if (!IsInitialized) return false;
+		try
+		{
+			record.Id = SnowFlakeSingle.Instance.NextId();
+			record.CreateTime = DateTime.Now;
+			using var db = NewClient();
+			db.Insertable(record).ExecuteCommand();
+			return true;
+		}
+		catch (Exception ex)
+		{
+			LogMgr.Instance.Error($"[THA-DB] 针高数据记录落库失败: {ex.Message}", ex);
+			return false;
+		}
+	}
+
+	/// <summary>最近 N 条针高数据记录（主页针高数据表预载）。</summary>
+	public static List<ThaPinHeightRecord> RecentPinHeightRecords(int take)
+	{
+		if (!IsInitialized) return new List<ThaPinHeightRecord>();
+		try
+		{
+			return Db.Queryable<ThaPinHeightRecord>().OrderByDescending(r => r.Id).Take(take).ToList();
+		}
+		catch (Exception ex)
+		{
+			LogMgr.Instance.Error($"[THA-DB] 查询最近针高数据失败: {ex.Message}", ex);
+			return new List<ThaPinHeightRecord>();
+		}
+	}
+
+	/// <summary>
+	/// 更新重启/备份前把 WAL 数据刷回主库文件并释放连接池句柄，避免复制时遗漏事务或被占用。
+	/// </summary>
+	public static void PrepareForBackup()
+	{
+		if (IsInitialized)
+		{
+			try { Db.Ado.ExecuteCommand("PRAGMA wal_checkpoint(TRUNCATE);"); }
+			catch (Exception ex) { LogMgr.Instance.Warn($"[THA-DB] WAL checkpoint 失败（继续备份）：{ex.Message}"); }
+		}
+		try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); }
+		catch (Exception ex) { LogMgr.Instance.Warn($"[THA-DB] 清理 SQLite 连接池失败：{ex.Message}"); }
 	}
 }

@@ -134,6 +134,14 @@ public partial class MonitorVM : UiVM<MonitorPage>
 			"1=落库OK 2=落库失败（弹窗提示原因）；PLC 读到后解冻数据区",
 			s => s.Unload.Result == 0 ? "--" : $"{s.Unload.Result} ({s.Unload.Text})");
 
+		// ===== 针高数据采集站 =====
+		AddSignal("针高数据采集", "针高数据采集触发", Tha26003.MwText(Tha26003.MwPinHeightTrigger),
+			"PLC 写 1 → 上位机只读上/下针高 30 点，落「针高数据」表；完成后复位触发并写 %MW10706",
+			s => s.PinHeight.Trigger.ToString());
+		AddSignal("针高数据采集", "针高数据采集完成", Tha26003.MwText(Tha26003.MwPinHeightResult),
+			"1=落库OK 2=落库失败（弹窗提示原因）",
+			s => s.PinHeight.Result == 0 ? "--" : $"{s.PinHeight.Result} ({s.PinHeight.Text})");
+
 		// ===== 数据区·结果字 =====
 		AddSignal("数据区", "导通耐压结果", Tha26003.MwText(Tha26003.SegResultBase + Tha26003.OffWithstand),
 			"1=OK 2=NG", s => ResultText(s.Live?.WithstandResult ?? 0));

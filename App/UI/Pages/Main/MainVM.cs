@@ -71,6 +71,21 @@ public partial class MainVM : UiVM<MainPage>
 	// ===== 产品记录 =====
 	public ObservableCollection<ThaHistoryRow> HistoryRecords { get; } = new();
 
+	// ===== 针高数据（%MW10704 触发的独立采集通道，单独一张表） =====
+	public ObservableCollection<ThaPinHeightRow> PinHeightRecords { get; } = new();
+
+	// ===== 产品数据表格标题区的下拉框：产品数据 / 针高数据 切换 =====
+	public partial string SelectedTableName { get; set; } = "产品数据";
+	public partial bool ShowProductTable { get; set; } = true;
+	public partial bool ShowPinHeightTable { get; set; }
+
+	partial void OnSelectedTableNameChanged(string value)
+	{
+		var showPinHeight = value == "针高数据";
+		ShowPinHeightTable = showPinHeight;
+		ShowProductTable = !showPinHeight;
+	}
+
 	private const int MaxHistoryRows = 200;
 
 	// ===== 实时消息条 =====
@@ -108,6 +123,7 @@ public partial class MainVM : UiVM<MainPage>
 		_eventSubscribed = true;
 		Plc.OnProductRecord += OnProductRecord;
 		Plc.OnProductRecordUpdated += OnProductRecordUpdated;
+		Plc.OnPinHeightRecord += OnPinHeightRecord;
 		Plc.OnDeviceAlarm += OnDeviceAlarm;
 		LogMgr.Instance.Info("[MainVM] 已订阅上传落库事件与外设告警");
 	}
@@ -186,6 +202,20 @@ public partial class MainVM : UiVM<MainPage>
 		});
 	}
 
+	/// <summary>针高数据采集落库回调（作业线程）：切 UI 线程头插针高数据行。</summary>
+	private void OnPinHeightRecord(ThaPinHeightRecord record)
+	{
+		Dispatcher.UIThread.Post(() =>
+		{
+			var row = ThaPinHeightRow.From(record);
+			PinHeightRecords.Insert(0, row);
+			while (PinHeightRecords.Count > MaxHistoryRows)
+				PinHeightRecords.RemoveAt(PinHeightRecords.Count - 1);
+
+			PushMessage($"[{DateTime.Now:HH:mm:ss}] 针高数据采集 → 上针高 Pin1 {row.Top1} / 下针高 Pin15 {row.Bottom15}");
+		});
+	}
+
 	private void PushMessage(string line)
 	{
 		PlcDataReadResult = line + "\n" + PlcDataReadResult;
@@ -201,10 +231,13 @@ public partial class MainVM : UiVM<MainPage>
 		{
 			if (!ThaDb.IsInitialized) return;
 			var rows = ThaDb.RecentRecords(MaxHistoryRows).Select(ThaHistoryRow.From).ToList();
+			var pinRows = ThaDb.RecentPinHeightRecords(MaxHistoryRows).Select(ThaPinHeightRow.From).ToList();
 			Dispatcher.UIThread.Post(() =>
 			{
 				foreach (var row in rows)
 					HistoryRecords.Add(row);
+				foreach (var row in pinRows)
+					PinHeightRecords.Add(row);
 			});
 		}
 		catch (Exception ex)

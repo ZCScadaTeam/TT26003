@@ -30,6 +30,9 @@ internal static class Program
 	private static readonly int A_ScanRes = R(10522);
 	private static readonly int A_UploadTrig = R(10700);
 	private static readonly int A_UploadRes = R(10702);
+	/// <summary>针高数据采集触发 / 完成（%MW10704 / %MW10706，独立通道，只采上/下针高 30 点）。</summary>
+	private static readonly int A_PinHeightTrig = R(10704);
+	private static readonly int A_PinHeightRes = R(10706);
 	private static readonly int A_MarkEcho = R(10420);
 	private static readonly int A_ScanEcho = R(10560);
 	private static readonly int A_PlcContent = R(10540);
@@ -42,6 +45,9 @@ internal static class Program
 	private static readonly int A_Result = R(10002);
 	private static readonly int A_TopPin = R(10022);    // 15 点 × 2 WORD = 30
 	private static readonly int A_BotPin = R(10122);    // 30
+	// 针高数据采集专用区（仅 10704 触发时读）：%MW11002 上 / %MW11102 下，各 15 点 × 2 WORD = 30
+	private static readonly int A_PinHeightTop = R(11002);
+	private static readonly int A_PinHeightBot = R(11102);
 	private static readonly int A_TopPos = R(10220);    // 15 点 × 2 字段 × 2 WORD = 60
 	private static readonly int A_BotPos = R(10320);    // 60
 
@@ -51,6 +57,9 @@ internal static class Program
 	private static volatile bool _mismatch;
 	/// <summary>--burst：打码与读码触发**同时**置位（验证上位机作业队列的排队行为）。</summary>
 	private static volatile bool _burst;
+	/// <summary>--field-order：按现场时序跑一轮（打码 → 上传 → 读码 → 针高采集）。
+	/// 默认时序是 打码 → 读码 → 上传；现场日志里上传触发早于读码触发（读码晚约 1.5s，靠补读回填）。</summary>
+	private static volatile bool _fieldOrder;
 	private static readonly object Gate = new();
 	private static int _partNo;
 	private static int _lastPrintedRes = -1;
@@ -60,6 +69,7 @@ internal static class Program
 		var autoCycle = args.Contains("--auto");
 		_mismatch = args.Contains("--mismatch");
 		_burst = args.Contains("--burst");
+		_fieldOrder = args.Contains("--field-order");
 		var port = 502;
 		var pi = Array.IndexOf(args, "--port");
 		if (pi >= 0 && pi + 1 < args.Length && int.TryParse(args[pi + 1], out var p)) port = p;
@@ -93,6 +103,7 @@ internal static class Program
 				case 'm': SetTrigger(A_MarkTrig, "打码"); break;
 				case 's': SetTrigger(A_ScanTrig, "读码"); break;
 				case 'u': SetTrigger(A_UploadTrig, "上传"); break;
+				case 'p': SetTrigger(A_PinHeightTrig, "针高采集"); break;
 				case 'd': BuildPartData(++_partNo); break;
 				case 'f': Console.WriteLine($"[SIM] 数据区冻结状态 = {_frozen}"); break;
 			}
@@ -104,10 +115,13 @@ internal static class Program
 		Console.WriteLine("=== THA26003 PLC 模拟器（ModbusTCP；上位机用汇川 InovanceTcpNet 连接）===");
 		Console.WriteLine("  [回车/空格] 自动跑一轮（打码→读码→上传）");
 		Console.WriteLine("  [m] 置打码触发 10500=1   [s] 置读码触发 10520=1   [u] 置上传触发 10530=1");
+		Console.WriteLine("  [p] 置针高数据采集触发 10704=1（只回上/下针高；完成后上位机复位 10704 并写 10706=1）");
 		Console.WriteLine("  [n] 无码上传一轮（不打码/不扫码，只触发采集）");
 		Console.WriteLine("  [--mismatch] 启动参数：读码触发时把 %MW10580 写成不同的码（验证错码判定）");
+		Console.WriteLine("  [--field-order] 启动参数：按现场时序（打码→上传→读码→针高采集）跑一轮");
 		Console.WriteLine("  [d] 换一件新数据（重新生成测量值）   [f] 查看冻结状态   [q] 退出");
 		Console.WriteLine("  数据区(Rev.2)：%MW10002 结果字 / %MW10022 上针高15 / %MW10122 下针高15 / %MW10220 上位置度16X/Y / %MW10320 下位置度16X/Y");
+		Console.WriteLine("  针高数据采集专用区：%MW11002~11031 上针高15点 / %MW11102~11131 下针高15点（仅 10704 触发时读）");
 		Console.WriteLine($"  打码穴号：%MW10800（每件轮换 1~12，上位机在 10500 触发时读取）");
 		Console.WriteLine($"  地址映射：%MW10500→寄存器{A_MarkTrig}  %MW10002→寄存器{A_Result}  %MW20502→寄存器{A_Heartbeat}");
 		Console.WriteLine($"  读码站比对：%MW10580 为 PLC 附带前站镭码（40WORD），读码触发时自动从 %MW10420 搬运过来");
@@ -152,10 +166,19 @@ internal static class Program
 			else
 			{
 				if (!WaitStation(A_MarkTrig, A_MarkRes, "打码")) { Console.WriteLine("[SIM] 打码站超时（15s）"); return; }
-				if (!WaitStation(A_ScanTrig, A_ScanRes, "读码")) { Console.WriteLine("[SIM] 读码站超时（15s）"); return; }
+				if (!_fieldOrder)
+				{
+					if (!WaitStation(A_ScanTrig, A_ScanRes, "读码")) { Console.WriteLine("[SIM] 读码站超时（15s）"); return; }
+				}
 			}
 		}
 		if (!WaitStation(A_UploadTrig, A_UploadRes, "上传")) { Console.WriteLine("[SIM] 上传站超时（15s）"); return; }
+		if (!noCode && _fieldOrder)
+		{
+			// 现场时序：上传落库之后才触发读码（读码成功走「补读回填」写回本件记录）
+			if (!WaitStation(A_ScanTrig, A_ScanRes, "读码")) { Console.WriteLine("[SIM] 读码站超时（15s）"); return; }
+		}
+		if (!WaitStation(A_PinHeightTrig, A_PinHeightRes, "针高采集")) { Console.WriteLine("[SIM] 针高数据采集超时（15s）"); return; }
 		Console.WriteLine($"[SIM] ---------- 第 {_partNo} 件结束 ----------\n");
 	}
 
@@ -244,6 +267,7 @@ internal static class Program
 			1 => "(读码OK)", 2 => "(未扫到)", 3 => "(重码)",
 			4 => "(错码)", 5 => "(枪异常)", 6 => "(MES异常)", _ => "",
 		},
+		"针高采集" => res switch { 1 => "(落库OK)", 2 => "(落库失败)", _ => "" },
 		_ => res switch { 1 => "(落库OK)", 2 => "(数据NG)", 3 => "(失败)", _ => "" },
 	};
 
@@ -272,6 +296,9 @@ internal static class Program
 				// 字序 CDAB（低字在前）= 上位机默认口径 PinHeightFormat=Int32Cdab
 				WriteInt32LoHi(A_TopPin + i * 2, 2115 + i);
 				WriteInt32LoHi(A_BotPin + i * 2, 3446 + i);
+				// 针高数据采集专用区（同一组数值，单独一套地址，供 %MW10704 触发时读取）
+				WriteInt32LoHi(A_PinHeightTop + i * 2, 2115 + i);
+				WriteInt32LoHi(A_PinHeightBot + i * 2, 3446 + i);
 			}
 			for (int i = 0; i < 15; i++)   // 位置度有效点数 15（PIN16 为协议预留，不写）
 			{
@@ -410,6 +437,10 @@ internal static class Program
 			Console.WriteLine("[SIM]   ← 上位机已复位读码触发位");
 		else if (addr == A_UploadTrig && Regs[addr] == 0)
 			Console.WriteLine("[SIM]   ← 上位机已复位上传触发位（数据区仍冻结，等回写 10532）");
+		else if (addr == A_PinHeightTrig && Regs[addr] == 0)
+			Console.WriteLine("[SIM]   ← 上位机已复位针高数据采集触发位 10704（完成后才复位）");
+		else if (addr == A_PinHeightRes && Regs[addr] != 0)
+			Console.WriteLine($"[SIM]   ← 上位机写针高数据采集完成 10706={Regs[addr]}");
 		else if (addr == A_Heartbeat)
 		{
 			// 心跳每 0.5s 一次，不逐条打印
@@ -427,6 +458,8 @@ internal static class Program
 		if (addr == A_MarkTrig) return "（打码触发）";
 		if (addr == A_ScanTrig) return "（读码触发）";
 		if (addr == A_UploadTrig) return "（上传触发）";
+		if (addr == A_PinHeightTrig) return "（针高数据采集触发）";
+		if (addr == A_PinHeightRes) return "（针高数据采集完成）";
 		if (addr == A_PlcContent) return "（PLC 附带内容）";
 		return "";
 	}

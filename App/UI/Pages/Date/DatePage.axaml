@@ -20,6 +20,7 @@
                 <CheckBox Content="图表视图" IsChecked="{Binding ShowChartView}" VerticalAlignment="Center"/>
                 <CheckBox Content="表格视图" IsChecked="{Binding ShowTableView}" VerticalAlignment="Center"/>
                 <CheckBox Content="详细数据" IsChecked="{Binding ShowDetailView}" VerticalAlignment="Center"/>
+                <CheckBox Content="针高数据" IsChecked="{Binding ShowPinHeightView}" VerticalAlignment="Center"/>
                 <CheckBox Content="数据追溯" IsChecked="{Binding ShowTraceView}" VerticalAlignment="Center"/>
 
                 <!-- 表格视图：单日选择（白/晚班小时统计为单日语义） -->
@@ -35,6 +36,16 @@
                     <Label Content="结束日期：" VerticalAlignment="Center" />
                     <DatePicker SelectedDate="{Binding DetailEndDate}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding DetailRangeText}" VerticalAlignment="Center" Opacity="0.6"
+                               Margin="5,0,0,0" />
+                </StackPanel>
+
+                <!-- 针高数据视图：时间段选择（与明细共用起止日期，点右侧「查询」触发） -->
+                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding ShowPinHeightView}" VerticalAlignment="Center">
+                    <Label Content="开始日期：" VerticalAlignment="Center" />
+                    <DatePicker SelectedDate="{Binding DetailStartDate}" VerticalAlignment="Center" />
+                    <Label Content="结束日期：" VerticalAlignment="Center" />
+                    <DatePicker SelectedDate="{Binding DetailEndDate}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding PinHeightRangeText}" VerticalAlignment="Center" Opacity="0.6"
                                Margin="5,0,0,0" />
                 </StackPanel>
             </WrapPanel>
@@ -268,6 +279,65 @@
                                                 <DataGridTextColumn Header="下位置度 PIN14_Y" Binding="{Binding BottomPosY13}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN15_Y" Binding="{Binding BottomPosY14}" Width="Auto" />
                                                 <DataGridTextColumn Header="下位置度 PIN16_Y" Binding="{Binding BottomPosY15}" Width="Auto" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </LinearPanel>
+        </Border>
+        <!-- 针高数据视图（%MW10704 触发的独立采集表，按区间查询并导出 Excel/CSV） -->
+        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="2" CornerRadius="8" Padding="30" Background="{DynamicResource CardBackgroundBrush}"
+                IsVisible="{Binding ShowPinHeightView}">
+            <LinearPanel Orientation="Vertical" Spacing="20">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBlock Text="针高数据" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="导出Excel" Command="{Binding ExportPinHeightCommand}"
+                            IsEnabled="{Binding !IsExporting}" Margin="0,0,10,0" />
+                    <Button Grid.Column="2" Content="导出CSV" Command="{Binding ExportPinHeightCsvCommand}"
+                            IsEnabled="{Binding !IsExporting}" />
+                </Grid>
+
+                <DataGrid ItemsSource="{Binding PinHeightData}"
+                          AutoGenerateColumns="False" IsReadOnly="True"
+                          GridLinesVisibility="All" BorderThickness="1"
+                          BorderBrush="{DynamicResource BorderBrush}"
+                          CanUserReorderColumns="False" CanUserResizeColumns="True"
+                          CanUserSortColumns="False" HeadersVisibility="Column"
+                          RowHeight="26" MaxHeight="600"
+                          ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                          ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="采集时间" Binding="{Binding Time}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin1(mm)" Binding="{Binding Top1}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin2(mm)" Binding="{Binding Top2}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin3(mm)" Binding="{Binding Top3}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin4(mm)" Binding="{Binding Top4}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin5(mm)" Binding="{Binding Top5}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin6(mm)" Binding="{Binding Top6}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin7(mm)" Binding="{Binding Top7}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin8(mm)" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin9(mm)" Binding="{Binding Top8}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin10(mm)" Binding="{Binding Top9}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin11(mm)" Binding="{Binding Top10}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin12(mm)" Binding="{Binding Top11}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin13(mm)" Binding="{Binding Top12}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin14(mm)" Binding="{Binding Top13}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin15(mm)" Binding="{Binding Top14}" Width="Auto" />
+                        <DataGridTextColumn Header="上针高 Pin16(mm)" Binding="{Binding Top15}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin1(mm)" Binding="{Binding Bottom1}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin2(mm)" Binding="{Binding Bottom2}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin3(mm)" Binding="{Binding Bottom3}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin4(mm)" Binding="{Binding Bottom4}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin5(mm)" Binding="{Binding Bottom5}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin6(mm)" Binding="{Binding Bottom6}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin7(mm)" Binding="{Binding Bottom7}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin8(mm)" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin9(mm)" Binding="{Binding Bottom8}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin10(mm)" Binding="{Binding Bottom9}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin11(mm)" Binding="{Binding Bottom10}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin12(mm)" Binding="{Binding Bottom11}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin13(mm)" Binding="{Binding Bottom12}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin14(mm)" Binding="{Binding Bottom13}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin15(mm)" Binding="{Binding Bottom14}" Width="Auto" />
+                        <DataGridTextColumn Header="下针高 Pin16(mm)" Binding="{Binding Bottom15}" Width="Auto" />
                     </DataGrid.Columns>
                 </DataGrid>
             </LinearPanel>

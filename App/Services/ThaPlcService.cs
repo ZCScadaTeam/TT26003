@@ -64,6 +64,13 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 	private readonly Channel<StationJob> _markJobs = NewJobQueue();
 	private readonly Channel<StationJob> _scanJobs = NewJobQueue();
 	private readonly Channel<StationJob> _uploadJobs = NewJobQueue();
+	private readonly Channel<StationJob> _pinHeightJobs = NewJobQueue();
+
+	/// <summary>
+	/// 针高数据采集防重入：%MW10704==1 后、上位机复位 10704=0 之前，500ms 轮询会反复读到同一个 1。
+	/// 置 1 表示本轮针高采集已入队/处理中，不再重复入队；读回 10704==0 时清 0（允许下一轮）。
+	/// </summary>
+	private int _pinHeightBusy;
 
 	/// <summary>待回写的 Modbus 写操作（作业线程产出 → IO 循环执行）。</summary>
 	private readonly ConcurrentQueue<PendingWrite> _pendingWrites = new();
@@ -76,8 +83,10 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 	/// <summary>打码站产出（上传站消费后清空）。Content = 本件下发给打标机的打标原文（镭码内容），CavityNo = 本件穴号（按段定长补零），Ok 才有 Code。</summary>
 	private sealed record MarkCtx(string? Code, DateTime? MarkTime, string? Content, string? CavityNo);
 
-	/// <summary>读码站产出（上传站消费后清空）。ScannedCode 为纯码，ScanLevel 为码等级（无等级为 null）。</summary>
-	private sealed record ScanCtx(int? ScanResult, DateTime? ScanTime, string? ScannedCode, string? ScanRaw, string? ScanLevel);
+	/// <summary>读码站产出（上传站消费后清空）。ScannedCode 为纯码，ScanLevel 为码等级（无等级为 null）。
+	/// Applied = 本次扫码已归属到「已落库的那条记录」（现场时序下的补读回填 / 重码判定），
+	/// 仅供主页读码卡片显示，**不得**再被下一次上传当成本件扫码结果认领。</summary>
+	private sealed record ScanCtx(int? ScanResult, DateTime? ScanTime, string? ScannedCode, string? ScanRaw, string? ScanLevel, bool Applied = false);
 
 	private static readonly MarkCtx EmptyMarkCtx = new(null, null, null, null);
 	private static readonly ScanCtx EmptyScanCtx = new(null, null, null, null, null);
@@ -99,6 +108,9 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 
 	/// <summary>上传落库完成事件（作业线程触发，订阅方必须切 UI 线程）。</summary>
 	public event Action<ThaProductRecord>? OnProductRecord;
+
+	/// <summary>针高数据采集落库完成事件（作业线程触发，订阅方必须切 UI 线程）。</summary>
+	public event Action<ThaPinHeightRecord>? OnPinHeightRecord;
 
 	/// <summary>
 	/// 已落库记录被回填/更正的事件（读码晚于落库时补读回填），作业线程触发，
@@ -134,6 +146,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		var markWorker = Task.Run(() => StationLoopAsync(StationKind.Mark, _markJobs.Reader, ctk), ctk);
 		var scanWorker = Task.Run(() => StationLoopAsync(StationKind.Scan, _scanJobs.Reader, ctk), ctk);
 		var uploadWorker = Task.Run(() => StationLoopAsync(StationKind.Upload, _uploadJobs.Reader, ctk), ctk);
+		var pinHeightWorker = Task.Run(() => StationLoopAsync(StationKind.PinHeight, _pinHeightJobs.Reader, ctk), ctk);
 		// 外设状态探测独立成线程：探测带 1s 级超时，绝不能放进 500ms PLC 轮询循环，
 		// 否则 PLC 心跳停跳、触发位漏采。
 		var linkProbe = Task.Run(() => LinkProbeLoopAsync(ctk), ctk);
@@ -146,7 +159,8 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 			_markJobs.Writer.TryComplete();
 			_scanJobs.Writer.TryComplete();
 			_uploadJobs.Writer.TryComplete();
-			foreach (var w in new[] { markWorker, scanWorker, uploadWorker })
+			_pinHeightJobs.Writer.TryComplete();
+			foreach (var w in new[] { markWorker, scanWorker, uploadWorker, pinHeightWorker })
 			{
 				try { await w; } catch { /* 退出时忽略 */ }
 			}
@@ -238,10 +252,13 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 	// 因为前面 NG 的产品不扫码但同样要上传，故单独读一小块 10700~10702。
 	var uploadSig = await _client.ReadAsync(R(Tha26003.MwUploadBlockBase), Tha26003.UploadBlockLength);
 	int unloadTrig = 0, unloadRes = 0;
+	int pinHeightTrig = 0, pinHeightRes = 0;
 	if (uploadSig.IsSuccess && uploadSig.Content is { Length: >= Tha26003.UploadBlockLength * 2 })
 	{
 		unloadTrig = Tha26003.Word(uploadSig.Content, Tha26003.OffUploadTrig);
 		unloadRes = Tha26003.Word(uploadSig.Content, Tha26003.OffUploadRes);
+		pinHeightTrig = Tha26003.Word(uploadSig.Content, Tha26003.OffPinHeightTrigger);
+		pinHeightRes = Tha26003.Word(uploadSig.Content, Tha26003.OffPinHeightResult);
 	}
 	else
 	{
@@ -316,18 +333,36 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		}
 	}
 
+	// 4d) 针高数据采集触发（%MW10704==1）：只读取上/下针高两段（30 + 30 WORD），
+	//     交作业线程解析落「针高数据」表。**不在触发瞬间复位**：按约定「完成后复位触发，
+	//     然后 %MW10706 写 1」——作业线程落库完成后才按序回写 10704=0 → 10706=1。
+	//     复位写回前用 _pinHeightBusy 拦住 500ms 轮询对同一个 10704=1 的重复入队。
+	if (pinHeightTrig == 1)
+	{
+		if (Interlocked.CompareExchange(ref _pinHeightBusy, 1, 0) == 0)
+		{
+			LogMgr.Instance.Info("[THA-PLC] 针高数据采集触发，读取上/下针高");
+			var pinHeightSegments = await ReadPinHeightSegmentsAsync();
+			Enqueue(new StationJob(StationKind.PinHeight, pinHeightSegments));
+		}
+	}
+	else if (pinHeightTrig == 0 && Volatile.Read(ref _pinHeightBusy) == 1)
+	{
+		Volatile.Write(ref _pinHeightBusy, 0);
+	}
+
 	// 5) 实时快照：结果段 + 信号位
 	var res = await _client.ReadAsync(R(Tha26003.SegResultBase), Tha26003.SegResultLen);
 	if (res.IsSuccess && res.Content is { Length: >= Tha26003.SegResultLen * 2 })
 	{
-		UpdateSnapshot(markTrig, markRes, scanTrig, scanRes, unloadTrig, unloadRes,
+		UpdateSnapshot(markTrig, markRes, scanTrig, scanRes, unloadTrig, unloadRes, pinHeightTrig, pinHeightRes,
 			Tha26003.Word(res.Content, Tha26003.OffWithstand),
 			Tha26003.Word(res.Content, Tha26003.OffPinHeight),
 			Tha26003.Word(res.Content, Tha26003.OffPosition));
 	}
 	else
 	{
-		UpdateSnapshot(markTrig, markRes, scanTrig, scanRes, unloadTrig, unloadRes, -1, -1, -1);
+		UpdateSnapshot(markTrig, markRes, scanTrig, scanRes, unloadTrig, unloadRes, pinHeightTrig, pinHeightRes, -1, -1, -1);
 	}
 }
 
@@ -536,6 +571,20 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		return new[] { a, b, c, d, e };
 	}
 
+	/// <summary>
+	/// 针高数据采集：只读「针高数据采集专用区」两段针高
+	/// （上针高 %MW11002 起 30 WORD + 下针高 %MW11102 起 30 WORD；与上传站的 %MW10022/10122 区分开）。
+	/// 与上传站一样允许个别段失败（失败段返回 null → 该组点落 NULL），两段都失败则由作业线程报失败。
+	/// </summary>
+	private async Task<byte[]?[]> ReadPinHeightSegmentsAsync()
+	{
+		var top = await ReadWithRetryAsync(R(Tha26003.SegPinHeightCollectTopBase), Tha26003.SegPinHeightCollectLen);
+		var bottom = await ReadWithRetryAsync(R(Tha26003.SegPinHeightCollectBottomBase), Tha26003.SegPinHeightCollectLen);
+		if (top == null && bottom == null)
+			LogMgr.Instance.Error("[THA-PLC] 针高数据采集：上/下针高两段读取失败");
+		return new[] { top, bottom };
+	}
+
 	private async Task<byte[]?> ReadWithRetryAsync(string baseAddress, ushort length, int retries = 3)
 	{
 		for (int attempt = 1; attempt <= retries; attempt++)
@@ -596,6 +645,9 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 					case StationKind.Scan:
 						await RunScanAsync(job, ctk);
 						break;
+					case StationKind.PinHeight:
+						RunPinHeight(job.Segments!);
+						break;
 					default:
 						RunUpload(job.Segments!);
 						break;
@@ -605,14 +657,22 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 			{
 				LogMgr.Instance.Error($"[THA-JOB] {StationName(kind)}作业异常：{ex.Message}", ex);
 				// 打码异常不写 10502（保持 0），避免 PLC 误判为「已完成」
-				var pending = kind switch
+				if (kind == StationKind.PinHeight)
 				{
-					StationKind.Mark => (PendingWrite?)null,
-					StationKind.Scan => new PendingWrite(R(Tha26003.MwScanResult), new short[] { (short)ScanResultCode.Ng }),
-					_ => new PendingWrite(R(Tha26003.MwUploadResult), new short[] { (short)UploadResultCode.Failed }),
-				};
-				if (pending != null)
-					_pendingWrites.Enqueue(pending);
+					// 针高采集异常：同样必须「复位触发 → 写失败码」，否则 10704 永远=1
+					FinishPinHeight(false);
+				}
+				else
+				{
+					var pending = kind switch
+					{
+						StationKind.Mark => (PendingWrite?)null,
+						StationKind.Scan => new PendingWrite(R(Tha26003.MwScanResult), new short[] { (short)ScanResultCode.Ng }),
+						_ => new PendingWrite(R(Tha26003.MwUploadResult), new short[] { (short)UploadResultCode.Failed }),
+					};
+					if (pending != null)
+						_pendingWrites.Enqueue(pending);
+				}
 			}
 		}
 	}
@@ -622,6 +682,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 	{
 		StationKind.Mark => "打码",
 		StationKind.Scan => "读码",
+		StationKind.PinHeight => "针高采集",
 		_ => "上传",
 	};
 
@@ -632,6 +693,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		{
 			StationKind.Mark => _markJobs.Writer.TryWrite(job),
 			StationKind.Scan => _scanJobs.Writer.TryWrite(job),
+			StationKind.PinHeight => _pinHeightJobs.Writer.TryWrite(job),
 			_ => _uploadJobs.Writer.TryWrite(job),
 		};
 		if (!ok)
@@ -787,11 +849,11 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		var doneCode = Tha26003.MarkDoneCode(result.Code);
 		Volatile.Write(ref _markCtx, new MarkCtx(result.Ok ? content : null, requestTime, content, cavityNo));
 
-		// 新件开始 → 清掉上一件遗留的读码上下文。
+		// 新件开始 → 清掉上一件遗留的读码上下文（打码成功与否都要清：只要本件触发了打码，
+		// 上一件的扫码结果就不该再被本件上传认领）。
 		// 现场时序是「打码 → 采集 → 读码」：上一件的扫码结果如果不在此清，会被本件的上传
 		// 当成“本件扫码结果”消费（日志里就是这个现象：B 件落库拿到的却是 A 件扫到的错码）。
-		if (result.Ok)
-			Volatile.Write(ref _scanCtx, EmptyScanCtx);
+		Volatile.Write(ref _scanCtx, EmptyScanCtx);
 
 		ThaDb.LogMark(new ThaMarkLog
 		{
@@ -890,6 +952,8 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		sw.Stop();
 		var reason = "";
 		ScanResultCode result;
+		// 本次扫码是否已归属到「已落库记录」（现场时序：上传落库在前、读码在后 → 补读回填 / 重码）
+		var appliedToExisting = false;
 
 		if (!read.Ok)
 		{
@@ -940,6 +1004,9 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 				// 超窗 / 已有本码扫码结果 → 仍是真重码，保持 NG。
 				if (result == ScanResultCode.Duplicate)
 				{
+					// 能走到这里说明本件码已经落过库（本件上传早于读码）：这次扫码无论回填成不成功，
+					// 都是针对「已落库记录」的补读/重码判定，不属于下一次上传。
+					appliedToExisting = true;
 					var fill = ThaCodeStore.TryFillLateScan(
 						gunCode, 1 /* 能走到这里说明本件码读对了，记录里的扫码结果就是 OK(1) */, Truncate(read.Raw ?? gunRaw, 128), gunLevel,
 						cfg.ScannerCodePattern, cfg.LateScanFillSeconds);
@@ -990,7 +1057,8 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 			Truncate(read.Raw ?? gunRaw, 128),
 			// 等级**不论结果都带下去**：C/D 本身就会被判 NG，若只在 Ok 时才带，
 			// 就会出现「因等级判 NG、落库却看不到是哪个等级」——现场排查最需要的就是这个值
-			Truncate(gunLevel, 8)));
+			Truncate(gunLevel, 8),
+			appliedToExisting));
 
 		ThaDb.LogScan(new ThaScanLog
 		{
@@ -1064,6 +1132,12 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		// 会被下一件（无码）的上传错误认领。
 		var mark = Interlocked.Exchange(ref _markCtx, EmptyMarkCtx);
 		var scan = Interlocked.Exchange(ref _scanCtx, EmptyScanCtx);
+		// 读码上下文只属于「本次上传之前刚扫码的那一件」：
+		// ① 本次上传前没有打码触发（无码件 / 前工位 NG 只采集）→ 不认领上一件残留的读码结果；
+		// ② 已归属到已落库记录的补读/重码结果（Applied）→ 已经用过，不再参与上传落库。
+		// 否则上一件的产品码会被记到这一件上，同一产品码就会落出两行（现场 035021 两行的根因）。
+		if (mark.MarkTime == null || scan.Applied)
+			scan = EmptyScanCtx;
 		RunUploadCore(segments, mark, scan);
 	}
 
@@ -1192,6 +1266,61 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		}
 	}
 
+	// ----- 针高数据采集站 -----
+
+	/// <summary>
+	/// 针高数据采集（%MW10704 触发）：只解析并落库上/下针高 30 点 → ThaPinHeightRecord。
+	/// 完成后按约定顺序回写：%MW10704 = 0（复位触发）→ %MW10706 = 1（采集完成）。
+	/// 读取失败 / 落库失败 → 同样复位触发并写 2，弹窗提示。
+	/// </summary>
+	private void RunPinHeight(byte[]?[] segments)
+	{
+		var cfg = AppConfig!;
+		var pinFormat = ParsePinHeightFormat(cfg.PinHeightFormat);
+		var data = Tha26003.ParsePinHeights(segments[0], segments[1], pinFormat);
+
+		// 两段都没读到 → 无法采集：仍要复位触发并写失败码，否则 10704 永不清零
+		if (segments[0] == null && segments[1] == null)
+		{
+			LogMgr.Instance.Error("[THA-PINHEIGHT] 针高数据采集：上/下针高两段均读取失败，未落库");
+			FinishPinHeight(false);
+			RaiseAlarm("针高数据采集失败",
+				$"原因：上/下针高两段读取失败，未落库\n时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+			return;
+		}
+
+		var record = new ThaPinHeightRecord();
+		Tha26003.Apply(record, data);
+		var stored = ThaDb.InsertPinHeightRecord(record);
+
+		if (stored)
+		{
+			_lastPinHeightTime = record.CreateTime;
+			OnPinHeightRecord?.Invoke(record);
+		}
+
+		FinishPinHeight(stored);
+
+		LogMgr.Instance.Info($"[THA-PINHEIGHT] 针高数据采集 上针高Pin1={Fmt(data.TopPinHeights[0])}"
+			+ $" 下针高Pin15={Fmt(data.BottomPinHeights[14])} 落库={(stored ? "OK" : "失败")}");
+
+		if (!stored)
+		{
+			RaiseAlarm("针高数据采集失败",
+				$"原因：数据库写入失败，本条针高数据未落库\n时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+		}
+	}
+
+	private static string Fmt(double? v) => v?.ToString("F3") ?? "--";
+
+	/// <summary>针高数据采集完成后回写：**先复位 %MW10704=0，再写 %MW10706=1**（失败写 2）。</summary>
+	private void FinishPinHeight(bool ok)
+	{
+		_pendingWrites.Enqueue(new PendingWrite(R(Tha26003.MwPinHeightTrigger), new short[] { 0 }));
+		_pendingWrites.Enqueue(new PendingWrite(R(Tha26003.MwPinHeightResult),
+			new short[] { (short)(ok ? UploadResultCode.Ok : UploadResultCode.Failed) }));
+	}
+
 	/// <summary>触发外设/采集告警（作业线程 → 订阅方自己切 UI 线程）。</summary>
 	private void RaiseAlarm(string title, string message)
 	{
@@ -1241,7 +1370,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 		{
 			_connected = false;
 			LogMgr.Instance.Warn($"[THA-PLC] 连接断开：{message}，3秒后自动重连");
-			UpdateSnapshot(0, 0, 0, 0, 0, 0, -1, -1, -1);
+			UpdateSnapshot(0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1);
 		}
 	}
 
@@ -1259,6 +1388,7 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 
 	private void UpdateSnapshot(
 		int markTrig, int markRes, int scanTrig, int scanRes, int unloadTrig, int unloadRes,
+		int pinHeightTrig, int pinHeightRes,
 		int withstand, int pinHeight, int position)
 	{
 		var prev = Snapshot;
@@ -1275,6 +1405,8 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 			new StationState(markTrig, markRes, Tha26003.MarkResultText(markRes), markCtx.MarkTime, markCtx.Code ?? ""),
 			new StationState(scanTrig, scanRes, Tha26003.ScanResultText(scanRes), scanCtx.ScanTime, scanCtx.ScannedCode ?? scanCtx.ScanRaw ?? ""),
 			new StationState(unloadTrig, unloadRes, Tha26003.UploadResultText(unloadRes), prev.Unload.Time, prev.Unload.Detail),
+			new StationState(pinHeightTrig, pinHeightRes, Tha26003.UploadResultText(pinHeightRes),
+				_lastPinHeightTime ?? prev.PinHeight.Time, prev.PinHeight.Detail),
 			new MeasurementSnapshot(
 				withstand >= 0 ? withstand : prev.Live?.WithstandResult,
 				pinHeight >= 0 ? pinHeight : prev.Live?.PinHeightResult,
@@ -1285,6 +1417,9 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 
 	/// <summary>最近一次上传解析出的完整测量数据（供监控页展示）。</summary>
 	private Tha26003.Measurement? _lastMeasurement;
+
+	/// <summary>最近一次针高数据采集落库时间（监控页显示）。</summary>
+	private DateTime? _lastPinHeightTime;
 
 	/// <summary>%MW 编程地址 → Modbus 寄存器号 的现行映射（随配置重建）。</summary>
 	private ThaAddressMap _map = ThaAddressMap.Default;
@@ -1303,10 +1438,10 @@ public partial class ThaPlcService() : MainTaskService("THA26003-PLC"), IAutoSta
 
 	private sealed record PendingWrite(string Reg, short[] Values);
 
-	private enum StationKind { Mark, Scan, Upload }
+	private enum StationKind { Mark, Scan, Upload, PinHeight }
 
 	/// <param name="Kind">站别。</param>
-	/// <param name="Segments">上传站数据区分段（其它站为 null）。</param>
+	/// <param name="Segments">上传站数据区分段 / 针高数据采集站的两段针高（其它站为 null）。</param>
 	/// <param name="PlcCode">读码站：触发时刻从 <c>%MW10580</c> 读回的前站镭码（未读取/未接线为 null）。</param>
 	/// <param name="PlcCavity">打码站：触发时刻从 <c>%MW10800</c> 读回的 PLC 穴号（码规则无穴号段时为 null）。</param>
 	/// <param name="CavityError">打码站：触发时读取/校验穴号失败的原因（成功后为 null，由作业线程落流水并告警）。</param>
@@ -1351,10 +1486,12 @@ public sealed record ThaStationSnapshot(
 	StationState Mark,
 	StationState Scan,
 	StationState Unload,
+	StationState PinHeight,
 	MeasurementSnapshot? Live)
 {
 	public static readonly ThaStationSnapshot Empty = new(
 		false, DateTime.MinValue, 0, 0, 0,
+		new StationState(0, 0, "--", null, ""),
 		new StationState(0, 0, "--", null, ""),
 		new StationState(0, 0, "--", null, ""),
 		new StationState(0, 0, "--", null, ""),

@@ -185,10 +185,17 @@
 						<TextBlock Text="产品记录（采集落库）" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
 						<TextBlock Text="{Binding CurrentShift}" FontSize="13" Foreground="{DynamicResource PrimaryBrush}" VerticalAlignment="Center"/>
 						<TextBlock Text="{Binding CurrentTime}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+						<TextBlock Text="表格：" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+						<ComboBox MinWidth="120" SelectedItem="{Binding SelectedTableName}" VerticalAlignment="Center">
+							<ComboBox.Items>
+								<x:String>产品数据</x:String>
+								<x:String>针高数据</x:String>
+							</ComboBox.Items>
+						</ComboBox>
 					</LinearPanel>
 					<Button Grid.Column="1" Content="交互结构体监控" Command="{Binding OpenMonitorCommand}" VerticalAlignment="Center"/>
 				</Grid>
-				<DataGrid Grid.Row="1" ItemsSource="{Binding HistoryRecords}"
+				<DataGrid Grid.Row="1" ItemsSource="{Binding HistoryRecords}" IsVisible="{Binding ShowProductTable}"
 				          AutoGenerateColumns="False" IsReadOnly="True"
 				          GridLinesVisibility="All" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
 				          CanUserReorderColumns="False" CanUserResizeColumns="True" CanUserSortColumns="False"
@@ -314,6 +321,63 @@
 						<DataGridTextColumn Header="下位置度 PIN14_Y" Binding="{Binding BottomPosY13}" Width="Auto" />
 						<DataGridTextColumn Header="下位置度 PIN15_Y" Binding="{Binding BottomPosY14}" Width="Auto" />
 						<DataGridTextColumn Header="下位置度 PIN16_Y" Binding="{Binding BottomPosY15}" Width="Auto" />
+					</DataGrid.Columns>
+				</DataGrid>
+
+				<!-- 针高数据表：%MW10704 触发的独立采集（只含上/下针高 30 点），由标题区下拉框切换显示 -->
+				<DataGrid Grid.Row="1" ItemsSource="{Binding PinHeightRecords}"
+				          IsVisible="{Binding ShowPinHeightTable}"
+				          AutoGenerateColumns="False" IsReadOnly="True"
+				          GridLinesVisibility="All" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+				          CanUserReorderColumns="False" CanUserResizeColumns="True" CanUserSortColumns="False"
+				          HeadersVisibility="Column" Margin="0,8,0,0"
+				          RowHeight="26" MaxHeight="600"
+				          ScrollViewer.HorizontalScrollBarVisibility="Auto"
+				          ScrollViewer.VerticalScrollBarVisibility="Auto">
+					<DataGrid.Styles>
+						<Style Selector="DataGridCell">
+							<Setter Property="FontSize" Value="13" />
+							<Setter Property="VerticalAlignment" Value="Center" />
+						</Style>
+						<Style Selector="DataGridColumnHeader">
+							<Setter Property="FontSize" Value="13" />
+							<Setter Property="FontWeight" Value="SemiBold" />
+						</Style>
+					</DataGrid.Styles>
+					<DataGrid.Columns>
+						<DataGridTextColumn Header="采集时间" Binding="{Binding Time}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin1(mm)" Binding="{Binding Top1}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin2(mm)" Binding="{Binding Top2}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin3(mm)" Binding="{Binding Top3}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin4(mm)" Binding="{Binding Top4}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin5(mm)" Binding="{Binding Top5}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin6(mm)" Binding="{Binding Top6}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin7(mm)" Binding="{Binding Top7}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin8(mm)" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin9(mm)" Binding="{Binding Top8}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin10(mm)" Binding="{Binding Top9}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin11(mm)" Binding="{Binding Top10}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin12(mm)" Binding="{Binding Top11}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin13(mm)" Binding="{Binding Top12}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin14(mm)" Binding="{Binding Top13}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin15(mm)" Binding="{Binding Top14}" Width="Auto" />
+						<DataGridTextColumn Header="上针高 Pin16(mm)" Binding="{Binding Top15}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin1(mm)" Binding="{Binding Bottom1}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin2(mm)" Binding="{Binding Bottom2}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin3(mm)" Binding="{Binding Bottom3}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin4(mm)" Binding="{Binding Bottom4}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin5(mm)" Binding="{Binding Bottom5}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin6(mm)" Binding="{Binding Bottom6}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin7(mm)" Binding="{Binding Bottom7}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin8(mm)" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin9(mm)" Binding="{Binding Bottom8}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin10(mm)" Binding="{Binding Bottom9}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin11(mm)" Binding="{Binding Bottom10}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin12(mm)" Binding="{Binding Bottom11}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin13(mm)" Binding="{Binding Bottom12}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin14(mm)" Binding="{Binding Bottom13}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin15(mm)" Binding="{Binding Bottom14}" Width="Auto" />
+						<DataGridTextColumn Header="下针高 Pin16(mm)" Binding="{Binding Bottom15}" Width="Auto" />
 					</DataGrid.Columns>
 				</DataGrid>
 			</Grid>

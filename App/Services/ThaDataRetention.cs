@@ -22,15 +22,16 @@ public static class ThaDataRetention
 	/// <summary>清理结果统计。</summary>
 	public readonly record struct PurgeResult(
 		int ProductRecords,
+		int PinHeightRecords,
 		int MarkLogs,
 		int ScanLogs,
 		int CodeIndexes,
 		int ReportFiles)
 	{
-		public bool IsEmpty => ProductRecords + MarkLogs + ScanLogs + CodeIndexes + ReportFiles == 0;
+		public bool IsEmpty => ProductRecords + PinHeightRecords + MarkLogs + ScanLogs + CodeIndexes + ReportFiles == 0;
 
 		public override string ToString()
-			=> $"产品记录 {ProductRecords} 行 / 打码流水 {MarkLogs} 行 / 读码流水 {ScanLogs} 行 / 码索引 {CodeIndexes} 行 / 报表文件 {ReportFiles} 个";
+			=> $"产品记录 {ProductRecords} 行 / 针高数据 {PinHeightRecords} 行 / 打码流水 {MarkLogs} 行 / 读码流水 {ScanLogs} 行 / 码索引 {CodeIndexes} 行 / 报表文件 {ReportFiles} 个";
 	}
 
 	/// <summary>
@@ -49,6 +50,7 @@ public static class ThaDataRetention
 			{
 				using var db = ThaDb.NewClient();
 				if (db.Queryable<ThaProductRecord>().Any(x => x.CreateTime < cutoff)) return true;
+				if (db.Queryable<ThaPinHeightRecord>().Any(x => x.CreateTime < cutoff)) return true;
 				if (db.Queryable<ThaMarkLog>().Any(x => x.RequestTime < cutoff)) return true;
 				if (db.Queryable<ThaScanLog>().Any(x => x.CreateTime < cutoff)) return true;
 				if (db.Queryable<ThaCodeIndexRow>().Any(x => x.MarkTime < cutoff)) return true;
@@ -87,6 +89,8 @@ public static class ThaDataRetention
 
 			progress?.Report($"正在清理 {keepDays} 天前的产品记录…");
 			var products = PurgeProductRecords(db, cutoff);
+			progress?.Report($"正在清理针高数据…（产品记录已删 {products} 行）");
+			var pinHeights = PurgePinHeightRecords(db, cutoff);
 			progress?.Report($"正在清理打码流水…（产品记录已删 {products} 行）");
 			var marks = PurgeMarkLogs(db, cutoff);
 			progress?.Report($"正在清理读码流水…（打码流水已删 {marks} 行）");
@@ -97,7 +101,7 @@ public static class ThaDataRetention
 			var files = PurgeReportFiles(keepDays, reportDirectory);
 
 			progress?.Report($"清理完成：产品记录 {products} 行 / 报表文件 {files} 个");
-			var result = new PurgeResult(products, marks, scans, codes, files);
+			var result = new PurgeResult(products, pinHeights, marks, scans, codes, files);
 
 			if (!result.IsEmpty)
 				LogMgr.Instance.Info($"[THA-RETENTION] 已清理 {keepDays} 天前的本地数据：{result}");
@@ -126,6 +130,15 @@ public static class ThaDataRetention
 				.Select(x => x.Id)
 				.ToList(),
 			ids => db.Deleteable<ThaProductRecord>().In(ids).ExecuteCommand());
+
+	private static int PurgePinHeightRecords(ISqlSugarClient db, DateTime cutoff)
+		=> DeleteBatches(
+			() => db.Queryable<ThaPinHeightRecord>()
+				.Where(x => x.CreateTime < cutoff)
+				.Take(BatchSize)
+				.Select(x => x.Id)
+				.ToList(),
+			ids => db.Deleteable<ThaPinHeightRecord>().In(ids).ExecuteCommand());
 
 	private static int PurgeMarkLogs(ISqlSugarClient db, DateTime cutoff)
 		=> DeleteBatches(

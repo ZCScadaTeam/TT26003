@@ -16,6 +16,7 @@ public static class ThaSelfTest
 	private static int _pass;
 	private static int _fail;
 	private static readonly List<string> _testCodes = new();
+	private static readonly List<long> _pinHeightTestIds = new();
 
 	public static int Run()
 	{
@@ -32,6 +33,7 @@ public static class ThaSelfTest
 			TestValidator();
 			TestCodeIndexStateMachine();
 			TestMeasurementParse();
+			TestPinHeightData();
 			TestProductRecordInsertSemantics();
 			TestOverallResult();
 		TestScanJudge();
@@ -39,6 +41,7 @@ public static class ThaSelfTest
 		TestLateScanFill();
 		TestResultTextMapping();
 			TestDailyReport();
+			TestUpdateBackupRestore();
 		}
 		catch (Exception ex)
 		{
@@ -535,6 +538,91 @@ public static class ThaSelfTest
 		var m5 = Tha26003.ParseMeasurement(segResult, segTopPin, segBotPin, abcd, segBotPos,
 			PinHeightFormat.Int32Cdab, PositionFormat.FloatAbcd);
 		Check("位置度 ABCD 口径：0.100", Near(m5.TopPosX[0], 0.100), S(m5.TopPosX[0]));
+	}
+
+	// ---------- 6b. 针高数据采集（%MW10704 触发 / %MW10706 完成 / 独立针高数据表） ----------
+
+	private static void TestPinHeightData()
+	{
+		Console.WriteLine("[6b] 针高数据采集（%MW10704/%MW10706 + 独立针高数据表）");
+
+		Check("针高数据采集触发地址 = %MW10704", Tha26003.MwPinHeightTrigger == 10704, $"{Tha26003.MwPinHeightTrigger}");
+		Check("针高数据采集完成地址 = %MW10706", Tha26003.MwPinHeightResult == 10706, $"{Tha26003.MwPinHeightResult}");
+		Check("上传信号块一次读 7 WORD（10700~10706），含针高触发/完成偏移",
+			Tha26003.UploadBlockLength == 7 && Tha26003.OffPinHeightTrigger == 4 && Tha26003.OffPinHeightResult == 6,
+			$"len={Tha26003.UploadBlockLength} off={Tha26003.OffPinHeightTrigger}/{Tha26003.OffPinHeightResult}");
+		Check("针高数据采集专用区：上 %MW11002 / 下 %MW11102，各 30 WORD",
+			Tha26003.SegPinHeightCollectTopBase == 11002 && Tha26003.SegPinHeightCollectBottomBase == 11102
+			&& Tha26003.SegPinHeightCollectLen == 30,
+			$"{Tha26003.SegPinHeightCollectTopBase}/{Tha26003.SegPinHeightCollectBottomBase}/{Tha26003.SegPinHeightCollectLen}");
+		Check("针高采集专用区与上传站针高区（10022/10122）分开",
+			Tha26003.SegPinHeightCollectTopBase != Tha26003.SegTopPinBase
+			&& Tha26003.SegPinHeightCollectBottomBase != Tha26003.SegBottomPinBase);
+
+		var top = new byte[Tha26003.SegPinHeightCollectLen * 2];
+		var bottom = new byte[Tha26003.SegPinHeightCollectLen * 2];
+		for (int i = 0; i < Tha26003.PinHeightCount; i++)
+		{
+			WriteInt32LoHi(top, i * 2, 2115 + i);
+			WriteInt32LoHi(bottom, i * 2, 3446 + i);
+		}
+
+		var d = Tha26003.ParsePinHeights(top, bottom, PinHeightFormat.Int32Cdab);
+		Check("针高解析 上/下各 15 点", d.TopPinHeights.Length == 15 && d.BottomPinHeights.Length == 15,
+			$"{d.TopPinHeights.Length}/{d.BottomPinHeights.Length}");
+		Check("针高解析 上 Pin1 = 2.115", Near(d.TopPinHeights[0], 2.115), S(d.TopPinHeights[0]));
+		Check("针高解析 下 Pin15 = 3.460", Near(d.BottomPinHeights[14], 3.460), S(d.BottomPinHeights[14]));
+		var dNull = Tha26003.ParsePinHeights(null, null, PinHeightFormat.Int32Cdab);
+		Check("针高段读失败 → 全 null（不伪造 0）", dNull.TopPinHeights.All(v => v == null) && dNull.BottomPinHeights.All(v => v == null));
+
+		var rec = new ThaPinHeightRecord();
+		Tha26003.Apply(rec, d);
+		Check("Apply → 上针高 Pin1 = 2.115", Near(rec.TopPinHeight1, 2.115), S(rec.TopPinHeight1));
+		Check("Apply → 下针高 Pin15 = 3.460", Near(rec.BottomPinHeight15, 3.460), S(rec.BottomPinHeight15));
+
+		// 统计页「针高数据」导出：列头口径 Pin1~7、空 Pin8、Pin9~16，与界面表一致
+		var exportRow = ThaPinHeightExportRow.From(rec);
+		Check("针高导出：上针高1 = 2.115", exportRow.上针高1 == "2.115", exportRow.上针高1);
+		Check("针高导出：Pin8 为空列，Pin9（属性上针高8）= 2.122",
+			exportRow.上针高8空列 == "" && exportRow.上针高8 == "2.122",
+			$"空列='{exportRow.上针高8空列}' / Pin9='{exportRow.上针高8}'");
+		Check("针高导出：下针高16（属性下针高15）= 3.460", exportRow.下针高15 == "3.460", exportRow.下针高15);
+		var exportPath = Path.Combine(Path.GetTempPath(), $"tha_pinh_export_{Guid.NewGuid():N}.xlsx");
+		try
+		{
+			MiniExcel.SaveAs(exportPath, new[] { exportRow });
+			var exportDict = (IDictionary<string, object>)MiniExcel.Query(exportPath, useHeaderRow: true).First();
+			Check("针高导出 Excel 表头含 采集时间 / 上针高1 / 上针高9 / 下针高16",
+				exportDict.ContainsKey("采集时间") && exportDict.ContainsKey("上针高1")
+				&& exportDict.ContainsKey("上针高9") && exportDict.ContainsKey("下针高16"));
+			Check("针高导出 Excel 上针高1 值 = 2.115", exportDict["上针高1"]?.ToString() == "2.115",
+				exportDict["上针高1"]?.ToString() ?? "null");
+		}
+		finally
+		{
+			try { File.Delete(exportPath); } catch { /* 忽略 */ }
+		}
+
+		if (!ThaDb.IsInitialized)
+		{
+			Check("数据库已初始化（针高数据表）", false, "跳过落库检查");
+			return;
+		}
+
+		var stored = ThaDb.InsertPinHeightRecord(rec);
+		Check("针高数据落库成功", stored);
+		Check("针高数据落库后 Id 已分配", rec.Id > 0, $"{rec.Id}");
+		Check("针高数据落库后 CreateTime 已填", rec.CreateTime > DateTime.MinValue);
+		_pinHeightTestIds.Add(rec.Id);
+
+		var got = ThaDb.Db.Queryable<ThaPinHeightRecord>().InSingle(rec.Id);
+		Check("针高数据表可查回（上针高 Pin1 / 下针高 Pin15）",
+			got != null && Near(got.TopPinHeight1, 2.115) && Near(got.BottomPinHeight15, 3.460),
+			$"{S(got?.TopPinHeight1)}/{S(got?.BottomPinHeight15)}");
+		Check("针高数据行显示 = 2.115 / 3.460",
+			ThaPinHeightRow.From(got!).Top1 == "2.115" && ThaPinHeightRow.From(got!).Bottom15 == "3.460",
+			$"{ThaPinHeightRow.From(got!).Top1}/{ThaPinHeightRow.From(got!).Bottom15}");
+		Check("最近针高数据预载包含该记录", ThaDb.RecentPinHeightRecords(5).Any(x => x.Id == rec.Id));
 	}
 
 	// ---------- 7. 落库语义（一条一记录 + 码状态联动） ----------
@@ -1117,6 +1205,50 @@ public static class ThaSelfTest
 		}
 	}
 
+	/// <summary>验证自动更新前后的配置/数据库备份与恢复（模拟 Velopack 替换 current\ 目录）。</summary>
+	private static void TestUpdateBackupRestore()
+	{
+		Console.WriteLine("14) 自动更新配置与数据库备份恢复");
+		var root = Path.Combine(Path.GetTempPath(), $"tha_upd_test_{Guid.NewGuid():N}");
+		var installDir = Path.Combine(root, "current");
+		var backupDir = Path.Combine(root, "backup");
+		try
+		{
+			var cfgPath = Path.Combine(installDir, "Config", "AppConfig.json5");
+			var dbPath = Path.Combine(installDir, "AppData", "THA26003.db");
+			Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)!);
+			Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+			File.WriteAllText(cfgPath, "{\"PlcIpAddress\":\"10.0.0.99\"}");
+			File.WriteAllText(dbPath, "SITE_DB_V1");
+
+			ThaUpdateService.BackupUserDataBeforeUpdate(installDir, backupDir);
+			Check("备份目录已生成 Config/AppConfig.json5", File.Exists(Path.Combine(backupDir, "Config", "AppConfig.json5")));
+			Check("备份目录已生成 AppData/THA26003.db", File.Exists(Path.Combine(backupDir, "AppData", "THA26003.db")));
+			Check("备份目录已写入 pending-restore.flag", File.Exists(Path.Combine(backupDir, "pending-restore.flag")));
+
+			// 模拟 Velopack 替换 current\：清空安装目录并写入新版默认配置 + 残留旧 WAL
+			Directory.Delete(installDir, true);
+			Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)!);
+			Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+			File.WriteAllText(cfgPath, "{\"PlcIpAddress\":\"127.0.0.1\"}");
+			File.WriteAllText(dbPath + "-wal", "STALE_WAL");
+
+			var restored = ThaUpdateService.TryRestorePendingBackup(installDir, backupDir);
+			Check("TryRestorePendingBackup 返回 true", restored);
+			Check("Config/AppConfig.json5 已恢复为现场配置", File.ReadAllText(cfgPath).Contains("10.0.0.99"));
+			Check("AppData/THA26003.db 已恢复为现场数据", File.ReadAllText(dbPath) == "SITE_DB_V1");
+			Check("目标目录残留旧 -wal 已清理", !File.Exists(dbPath + "-wal"));
+			Check("pending-restore.flag 已消费删除", !File.Exists(Path.Combine(backupDir, "pending-restore.flag")));
+
+			// 幂等性：再次调用不重复恢复
+			Check("重复调用 TryRestorePendingBackup 返回 false", !ThaUpdateService.TryRestorePendingBackup(installDir, backupDir));
+		}
+		finally
+		{
+			try { Directory.Delete(root, true); } catch { /* 忽略 */ }
+		}
+	}
+
 	/// <summary>同步进度收集器（自检无 UI 同步上下文，Progress&lt;T&gt; 回调可能来不及执行）。</summary>
 	private sealed class SyncProgress : IProgress<string>
 	{
@@ -1131,7 +1263,7 @@ public static class ThaSelfTest
 	/// <summary>清理自检写入的测试数据，避免污染现场库。</summary>
 	private static void CleanupTestRows()
 	{
-		if (!ThaDb.IsInitialized || _testCodes.Count == 0) return;
+		if (!ThaDb.IsInitialized) return;
 		try
 		{
 			foreach (var c in _testCodes.Distinct())
@@ -1141,6 +1273,8 @@ public static class ThaSelfTest
 				ThaDb.Db.Deleteable<ThaMarkLog>().Where(x => x.Content == c).ExecuteCommand();
 				ThaDb.Db.Deleteable<ThaScanLog>().Where(x => x.CodeNormalized == c).ExecuteCommand();
 			}
+			foreach (var id in _pinHeightTestIds)
+				ThaDb.Db.Deleteable<ThaPinHeightRecord>().Where(x => x.Id == id).ExecuteCommand();
 			Console.WriteLine($"  已清理自检测试数据 {_testCodes.Distinct().Count()} 条");
 		}
 		catch (Exception ex)

@@ -9,15 +9,16 @@ namespace AppZC.Services;
 ///
 /// 地址模型（Rev.2，全部 ≤ 65535，可直接作 Modbus 寄存器号；AddressStartWithZero=true 时字符串地址 == %MW 编号）：
 /// 通讯库：HslCommunication 13.0.1，设备类 InovanceTcpNet（汇川，派生自 ModbusTcpNet）。
-///   信号区  %MW10500 打码触发 / 10502 打码结果 / 10520 读码触发 / 10522 读码结果
-///           %MW10530 上传触发 / 10532 上传结果 / 10560 读码回写(20WORD)
+///   信号区  %MW10500 打码触发 / 10502 打码结果 / 10520 读码触发 / 10522 读码结果 / 10560 读码回写(20WORD)
+///           %MW10700 上传触发 / 10702 上传结果 / 10704 针高数据采集触发 / 10706 针高数据采集完成
 ///           %MW10800 打码穴号（打码触发时读取）
 ///   回写区  %MW10420 打码内容回写(40WORD)
 ///   数据区  %MW10002 结果字(7WORD) / 10022 上针高15 / 10122 下针高15 / 10220 上位置度15X/Y / 10320 下位置度15X/Y
+///   针高数据采集专用区  %MW11002~11031 上针高15 / %MW11102~11131 下针高15（仅 %MW10704 触发时读）
 ///   心跳    %MW20502（0.5s 写 1）
 ///
 /// Modbus FC03 单请求最多 125 个寄存器，而数据区跨 %MW10002~10379（378 WORD），因此必须分 5 段读（共 187 WORD）；
-/// 信号区三站触发位可一次读 10500 起 41 WORD 全覆盖。
+/// 信号区三站触发位可一次读 10500 起 41 WORD 全覆盖；上传 + 针高数据采集信号区可一次读 10700 起 7 WORD 全覆盖。
 /// </summary>
 public static class Tha26003
 {
@@ -30,6 +31,8 @@ public static class Tha26003
 	public const int MwScanResult = 10522;    // PC→PLC 读码结果码
 	public const int MwUploadTrigger = 10700; // PLC→PC 采集(上传)触发（写 1），**独立于读码站**：前面 NG 不扫码的产品同样要上传
 	public const int MwUploadResult = 10702;  // PC→PLC 采集(上传)完成（写 1=成功；异常写 2/3）
+	public const int MwPinHeightTrigger = 10704; // PLC→PC 针高数据采集触发（写 1）；只采上/下针高 30 点，单独落「针高数据」表
+	public const int MwPinHeightResult = 10706;  // PC→PLC 针高数据采集完成（写 1=落库成功；2=落库失败）
 	public const int MwScanEcho = 10560;      // PC→PLC 读码内容回写（20WORD）
 	public const int MwMarkEcho = 10420;      // PC→PLC 打码内容回写（40WORD）
 	public const int MwHeartbeat = 20502;     // 心跳（0.5s 写 1）
@@ -53,12 +56,16 @@ public static class Tha26003
 	/// <summary>上传站信号区起点（%MW10700 采集触发 / %MW10702 采集完成）。</summary>
 	public const int MwUploadBlockBase = 10700;
 
-	/// <summary>上传站信号区长度：10700~10702 共 3 WORD。</summary>
-	public const ushort UploadBlockLength = 3;
+	/// <summary>上传站 / 针高数据采集信号区长度：10700~10706 共 7 WORD（10700 上传触发 / 10702 上传结果 / 10704 针高数据采集触发 / 10706 针高数据采集完成）。</summary>
+	public const ushort UploadBlockLength = 7;
 
 	/// <summary>上传站信号块内的 WORD 偏移（0 == %MW10700）。</summary>
 	public const int OffUploadTrig = 0;   // 10700
 	public const int OffUploadRes = 2;    // 10702
+
+	/// <summary>针高数据采集信号块内的 WORD 偏移（同 %MW10700 块一次读回）。</summary>
+	public const int OffPinHeightTrigger = 4;  // 10704
+	public const int OffPinHeightResult = 6;   // 10706
 
 	/// <summary>信号块基址（%MW 编号）。</summary>
 	public const int MwSignalBlockBase = 10500;
@@ -89,6 +96,19 @@ public static class Tha26003
 	/// <summary>下针高 Pin1~15：%MW10122~10151。</summary>
 	public const int SegBottomPinBase = 10122;
 	public const ushort SegBottomPinLen = 30;
+
+	// ===== 针高数据采集专用数据区（%MW11002 起 / %MW11102 起；仅 %MW10704 触发时读）=====
+	// 与上传站数据区（%MW10022/10122）分开：现场地址表给「仅针高数据采集」另分了一套地址。
+	// 现场编号为 Pin1~7、Pin9~16（共 15 点，无 Pin8）；每点 2WORD，步进 2。
+
+	/// <summary>针高数据采集·上针高：%MW11002~11031（Pin1~7、Pin9~16 共 15 点 × 2WORD = 30 WORD）。</summary>
+	public const int SegPinHeightCollectTopBase = 11002;
+
+	/// <summary>针高数据采集·下针高：%MW11102~11131（Pin1~7、Pin9~16 共 15 点 × 2WORD = 30 WORD）。</summary>
+	public const int SegPinHeightCollectBottomBase = 11102;
+
+	/// <summary>针高数据采集每段长度（15 点 × 2WORD）。</summary>
+	public const ushort SegPinHeightCollectLen = 30;
 
 	/// <summary>上针位置度 PIN1~15 X/Y：%MW10220~10279（15 点 × 2 字段 × 2WORD = 60 WORD）。
 	/// PIN16（%MW10280/10282）为协议预留，**目前无数据，不读**。</summary>
@@ -127,6 +147,61 @@ public static class Tha26003
 		double?[] TopPosY,
 		double?[] BottomPosX,
 		double?[] BottomPosY);
+
+	/// <summary>针高数据采集专表用：只含上/下针高各 15 点（不含位置度/结果字等其它数据）。</summary>
+	public sealed record PinHeightData(double?[] TopPinHeights, double?[] BottomPinHeights);
+
+	/// <summary>
+	/// 只解析上/下针高（针高数据采集用，专用区：%MW11002 起 30 WORD + %MW11102 起 30 WORD）。
+	/// 与 <see cref="ParseMeasurement"/> 同一套 DINT÷1000 口径与空值规则（段缺失 → null）。
+	/// </summary>
+	public static PinHeightData ParsePinHeights(byte[]? segTopPin, byte[]? segBottomPin, PinHeightFormat pinFormat)
+	{
+		var top = new double?[PinHeightCount];
+		var bot = new double?[PinHeightCount];
+		for (int i = 0; i < PinHeightCount; i++)
+		{
+			top[i] = ReadPinHeight(segTopPin, i * 2, pinFormat);
+			bot[i] = ReadPinHeight(segBottomPin, i * 2, pinFormat);
+		}
+		return new PinHeightData(top, bot);
+	}
+
+	/// <summary>把针高数据写入「针高数据」表记录（只填 30 个针高点值）。</summary>
+	public static void Apply(ThaPinHeightRecord r, PinHeightData d)
+	{
+		r.TopPinHeight1 = d.TopPinHeights[0];
+		r.TopPinHeight2 = d.TopPinHeights[1];
+		r.TopPinHeight3 = d.TopPinHeights[2];
+		r.TopPinHeight4 = d.TopPinHeights[3];
+		r.TopPinHeight5 = d.TopPinHeights[4];
+		r.TopPinHeight6 = d.TopPinHeights[5];
+		r.TopPinHeight7 = d.TopPinHeights[6];
+		r.TopPinHeight8 = d.TopPinHeights[7];
+		r.TopPinHeight9 = d.TopPinHeights[8];
+		r.TopPinHeight10 = d.TopPinHeights[9];
+		r.TopPinHeight11 = d.TopPinHeights[10];
+		r.TopPinHeight12 = d.TopPinHeights[11];
+		r.TopPinHeight13 = d.TopPinHeights[12];
+		r.TopPinHeight14 = d.TopPinHeights[13];
+		r.TopPinHeight15 = d.TopPinHeights[14];
+
+		r.BottomPinHeight1 = d.BottomPinHeights[0];
+		r.BottomPinHeight2 = d.BottomPinHeights[1];
+		r.BottomPinHeight3 = d.BottomPinHeights[2];
+		r.BottomPinHeight4 = d.BottomPinHeights[3];
+		r.BottomPinHeight5 = d.BottomPinHeights[4];
+		r.BottomPinHeight6 = d.BottomPinHeights[5];
+		r.BottomPinHeight7 = d.BottomPinHeights[6];
+		r.BottomPinHeight8 = d.BottomPinHeights[7];
+		r.BottomPinHeight9 = d.BottomPinHeights[8];
+		r.BottomPinHeight10 = d.BottomPinHeights[9];
+		r.BottomPinHeight11 = d.BottomPinHeights[10];
+		r.BottomPinHeight12 = d.BottomPinHeights[11];
+		r.BottomPinHeight13 = d.BottomPinHeights[12];
+		r.BottomPinHeight14 = d.BottomPinHeights[13];
+		r.BottomPinHeight15 = d.BottomPinHeights[14];
+	}
 
 	/// <summary>结果字归一：1/2 为有效，其余（含 0 = 未采集）一律 null。</summary>
 	private static int? NormResult(int word) => word is 1 or 2 ? word : null;

@@ -113,6 +113,9 @@ public partial class DateVM : UiVM<DatePage>
 	/// </summary>
 	public partial bool ShowTraceView { get; set; }
 
+	/// <summary>是否显示针高数据视图（%MW10704 触发的独立采集表，可按区间查询并导出 Excel/CSV）。</summary>
+	public partial bool ShowPinHeightView { get; set; }
+
 	/// <summary>追溯查询的产品码输入。</summary>
 	public partial string TraceProductCode { get; set; } = string.Empty;
 
@@ -159,6 +162,18 @@ public partial class DateVM : UiVM<DatePage>
 	/// <summary>上次明细查询区间 [Start, EndExclusive)（导出文件名与同源校验）。</summary>
 	private (DateTime Start, DateTime EndExclusive)? _lastDetailRange;
 
+	/// <summary>针高数据（区间查询结果，倒序）。每次查询整体替换（单次 PropertyChanged）。</summary>
+	public partial IReadOnlyList<ThaPinHeightRow> PinHeightData { get; set; } = [];
+
+	/// <summary>针高数据区间与条数提示，如 "2026-09-01 ~ 2026-09-08，共 12 条"。</summary>
+	public partial string PinHeightRangeText { get; set; } = "";
+
+	/// <summary>上次针高数据查询的原始记录（导出复用，所见即所得，不二次查库）。</summary>
+	private List<ThaPinHeightRecord> _pinHeightRecords = [];
+
+	/// <summary>上次针高数据查询区间 [Start, EndExclusive)（导出文件名与同源校验）。</summary>
+	private (DateTime Start, DateTime EndExclusive)? _lastPinHeightRange;
+
 	/// <summary>明细查询跨度上限（天），防误选全库。</summary>
 	private const int MaxDetailRangeDays = 180;
 
@@ -167,6 +182,7 @@ public partial class DateVM : UiVM<DatePage>
 		ShowChartView = true;
 		ShowTableView = false;
 		ShowDetailView = false;
+		ShowPinHeightView = false;
 
 		// 默认选择今天
 		SelectedDate = new DateTimeOffset(DateTime.Today);
@@ -261,6 +277,7 @@ public partial class DateVM : UiVM<DatePage>
 			ShowTableView = false;
 			ShowDetailView = false;
 			ShowTraceView = false;
+			ShowPinHeightView = false;
 		}
 	}
 
@@ -274,6 +291,7 @@ public partial class DateVM : UiVM<DatePage>
 			ShowChartView = false;
 			ShowDetailView = false;
 			ShowTraceView = false;
+			ShowPinHeightView = false;
 		}
 	}
 
@@ -287,6 +305,7 @@ public partial class DateVM : UiVM<DatePage>
 			ShowChartView = false;
 			ShowTableView = false;
 			ShowTraceView = false;
+			ShowPinHeightView = false;
 		}
 	}
 
@@ -300,6 +319,19 @@ public partial class DateVM : UiVM<DatePage>
 			ShowChartView = false;
 			ShowTableView = false;
 			ShowDetailView = false;
+			ShowPinHeightView = false;
+		}
+	}
+
+	/// <summary>针高数据视图与其他视图互斥。</summary>
+	partial void OnShowPinHeightViewChanged(bool value)
+	{
+		if (value)
+		{
+			ShowChartView = false;
+			ShowTableView = false;
+			ShowDetailView = false;
+			ShowTraceView = false;
 		}
 	}
 
@@ -338,7 +370,8 @@ public partial class DateVM : UiVM<DatePage>
 	/// <summary>
 	/// 查询数据（SQLite）：按当前可见视图派发，一个按钮只跑当前视图需要的查询。
 	/// 图表视图 → 按统计方式刷新 OK/NG 图表；表格视图 → 单日白/晚班；
-	/// 详细数据视图 → 区间明细（<see cref="QueryDetail"/> 自带结果提示）。
+	/// 详细数据视图 → 区间明细（<see cref="QueryDetail"/> 自带结果提示）；
+	/// 针高数据视图 → 区间针高数据（<see cref="QueryPinHeight"/> 自带结果提示）。
 	/// 数据追溯有独立的「追溯查询」按钮，全局查询按钮在该视图隐藏。
 	/// </summary>
 	public async Task @Query()
@@ -348,6 +381,12 @@ public partial class DateVM : UiVM<DatePage>
 			if (ShowDetailView)
 			{
 				await QueryDetail();
+				return;
+			}
+
+			if (ShowPinHeightView)
+			{
+				await QueryPinHeight();
 				return;
 			}
 
@@ -659,6 +698,69 @@ public partial class DateVM : UiVM<DatePage>
 		}
 	}
 
+	/// <summary>
+	/// 查询针高数据区间（倒序，全量）：区间 [start.Date, end.Date+1)，端点日含当天全天；
+	/// 跨度上限 <see cref="MaxDetailRangeDays"/> 天（与明细同一口径）。
+	/// 由全局「查询」按钮在针高数据视图下触发。
+	/// </summary>
+	public async Task @QueryPinHeight()
+	{
+		if (IsDetailLoading) return;
+
+		var startDay = DetailStartDate?.Date ?? DateTime.Today;
+		var endDay = DetailEndDate?.Date ?? startDay;
+
+		if (endDay < startDay)
+		{
+			await UiMarshalAsync(() => _ = ShowNotification("开始日期不能晚于结束日期", UiMessageType.Warning));
+			return;
+		}
+		if ((endDay - startDay).TotalDays + 1 > MaxDetailRangeDays)
+		{
+			await UiMarshalAsync(() => _ = ShowNotification($"查询跨度不能超过 {MaxDetailRangeDays} 天", UiMessageType.Warning));
+			return;
+		}
+
+		await UiMarshalAsync(() => IsDetailLoading = true);
+		try
+		{
+			var endExclusive = endDay.AddDays(1);
+
+			var records = await Task.Run(() =>
+			{
+				if (!ThaDb.IsInitialized) return new List<ThaPinHeightRecord>();
+				return ThaDb.Db.Queryable<ThaPinHeightRecord>()
+					.Where(r => r.CreateTime >= startDay && r.CreateTime < endExclusive)
+					.OrderByDescending(r => r.CreateTime)
+					.ToList();
+			}).ConfigureAwait(false);
+
+			var rows = await Task.Run(() => records.Select(ThaPinHeightRow.From).ToList()).ConfigureAwait(false);
+
+			_pinHeightRecords = records;
+			_lastPinHeightRange = (startDay, endExclusive);
+
+			await UiMarshalAsync(() =>
+			{
+				PinHeightData = rows;
+				PinHeightRangeText = $"{startDay:yyyy-MM-dd} ~ {endDay:yyyy-MM-dd}，共 {rows.Count} 条";
+				_ = ShowNotification($"查询成功：共 {rows.Count} 条", UiMessageType.Success);
+			});
+		}
+		catch (Exception ex)
+		{
+			await UiMarshalAsync(() =>
+			{
+				_ = ShowNotification($"查询失败！{ex.Message}", UiMessageType.Error);
+				LogMgr.Instance.Error($"针高数据查询失败：{ex.Message}", ex);
+			});
+		}
+		finally
+		{
+			await UiMarshalAsync(() => IsDetailLoading = false);
+		}
+	}
+
 	// ============================================================
 	// 导出（Excel / CSV，列头按约定顺序）
 	// ============================================================
@@ -757,6 +859,104 @@ public partial class DateVM : UiVM<DatePage>
 		catch (Exception ex)
 		{
 			LogMgr.Instance.Error($"导出检测数据失败：{ex.Message}");
+			_ = ShowNotification($"导出失败！{ex.Message}", UiMessageType.Error);
+		}
+		finally
+		{
+			IsExporting = false;
+		}
+	}
+
+	// ============================================================
+	// 针高数据导出（Excel / CSV）
+	// ============================================================
+
+	/// <summary>导出针高数据（Excel）。</summary>
+	public async Task @ExportPinHeight()
+	{
+		await ExportPinHeightAsync("xlsx", excelType: null);
+	}
+
+	/// <summary>导出针高数据（CSV）。</summary>
+	public async Task @ExportPinHeightCsv()
+	{
+		await ExportPinHeightAsync("csv", excelType: MiniExcelLibs.ExcelType.CSV);
+	}
+
+	private async Task ExportPinHeightAsync(string ext, MiniExcelLibs.ExcelType? excelType)
+	{
+		if (IsExporting) return;
+		if (_pinHeightRecords.Count == 0 || _lastPinHeightRange == null)
+		{
+			_ = ShowNotification("请先查询针高数据", UiMessageType.Warning);
+			return;
+		}
+
+		IsExporting = true;
+		try
+		{
+			// 同源导出：复用上次针高数据查询结果（所见即所得），不二次查库
+			var exportData = await Task.Run(() => _pinHeightRecords.Select(ThaPinHeightExportRow.From).ToList()).ConfigureAwait(true);
+			if (exportData.Count == 0)
+			{
+				_ = ShowNotification("没有数据可导出", UiMessageType.Warning);
+				return;
+			}
+
+			var title = excelType == MiniExcelLibs.ExcelType.CSV ? "CSV" : "Excel";
+			var (rangeStart, rangeEndExclusive) = _lastPinHeightRange.Value;
+			var saveDialog = new FilePickerSaveOptions
+			{
+				Title = $"导出针高数据为{title}",
+				DefaultExtension = ext,
+				SuggestedFileName = $"针高数据_{rangeStart:yyyyMMdd}-{rangeEndExclusive.AddDays(-1):yyyyMMdd}_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}",
+				FileTypeChoices = new[]
+				{
+					new FilePickerFileType($"{title}文件") { Patterns = new[] { $"*.{ext}" } }
+				}
+			};
+
+			var topLevel = Avalonia.Application.Current?.ApplicationLifetime is
+				Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop
+					? desktop.MainWindow
+					: null;
+
+			if (topLevel == null)
+			{
+				_ = ShowNotification("无法获取主窗口", UiMessageType.Error);
+				return;
+			}
+
+			var file = await topLevel.StorageProvider.SaveFilePickerAsync(saveDialog);
+			if (file == null)
+			{
+				return; // 用户取消
+			}
+
+			using (var stream = await file.OpenWriteAsync())
+			{
+				if (excelType == MiniExcelLibs.ExcelType.CSV)
+				{
+					var configuration = new MiniExcelLibs.Csv.CsvConfiguration
+					{
+						StreamWriterFunc = (s) => new System.IO.StreamWriter(s, new System.Text.UTF8Encoding(true))
+					};
+					await MiniExcelLibs.MiniExcel.SaveAsAsync(stream, exportData,
+						excelType: MiniExcelLibs.ExcelType.CSV,
+						configuration: configuration);
+				}
+				else
+				{
+					await MiniExcelLibs.MiniExcel.SaveAsAsync(stream, exportData);
+				}
+			}
+
+			_ = ShowNotification($"导出成功：共 {exportData.Count} 条", UiMessageType.Success);
+			LogMgr.Instance.Info($"针高数据已导出为{title}：{file.Path.LocalPath}，共 {exportData.Count} 条");
+		}
+		catch (Exception ex)
+		{
+			LogMgr.Instance.Error($"导出针高数据失败：{ex.Message}");
 			_ = ShowNotification($"导出失败！{ex.Message}", UiMessageType.Error);
 		}
 		finally
